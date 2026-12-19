@@ -5,8 +5,6 @@ package foodbridge.patterns.observer;
  */
 public interface Subject {
     void registerObserver(EventObserver o);
-
     void removeObserver(EventObserver o);
-
     void notifyObservers();
 }

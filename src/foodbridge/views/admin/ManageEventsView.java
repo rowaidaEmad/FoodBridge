@@ -100,16 +100,66 @@ public class ManageEventsView extends ModuleView {
 
     @Override
     protected void refresh() {
-        task(() -> new Data(eventController.listEvents(), eventController.listEventTypes()), data -> {
-            loaded = data.events();
-            events.setRowCount(0);
-            for (Event e : loaded) {
-                events.addRow(new Object[] { e.getId(), e.getTitle(), e.getType().getName(), e.getDate().format(WHEN),
-                        e.getLocation(), e.getRequiredSkill(), e.getStatus() });
-            }
-            choices(type, data.types());
-            registrations.setRowCount(0);
-        });
+
+        System.out.println("[DEBUG] refresh() called");
+
+        task(
+                () -> {
+                    System.out.println("[DEBUG] Loading events and types...");
+
+                    List<Event> eventList = eventController.listEvents();
+
+                    System.out.println(
+                            "[DEBUG] Events returned from DB: " + eventList.size()
+                    );
+
+                    List<EventType> eventTypes = eventController.listEventTypes();
+
+                    System.out.println(
+                            "[DEBUG] Event types returned: " + eventTypes.size()
+                    );
+
+                    return new Data(eventList, eventTypes);
+                },
+
+                data -> {
+                    System.out.println("[DEBUG] Updating Swing components");
+
+                    // Populate event types
+                    type.removeAllItems();
+
+                    for (EventType eventType : data.types()) {
+                        type.addItem(eventType);
+                    }
+
+                    // Populate events
+                    loaded = data.events();
+                    events.setRowCount(0);
+
+                    for (Event e : loaded) {
+
+                        events.addRow(new Object[] {
+                                e.getId(),
+                                e.getTitle(),
+                                e.getType() != null
+                                        ? e.getType().getName()
+                                        : "",
+                                e.getDate() != null
+                                        ? e.getDate().format(WHEN)
+                                        : "",
+                                e.getLocation(),
+                                e.getRequiredSkill(),
+                                e.getStatus()
+                        });
+                    }
+
+                    registrations.setRowCount(0);
+
+                    System.out.println(
+                            "[DEBUG] JTable rows: " + events.getRowCount()
+                    );
+                }
+        );
     }
 
     private void create() {
