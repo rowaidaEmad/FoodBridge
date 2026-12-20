@@ -6,6 +6,8 @@ import java.util.List;
 
 import javax.swing.JComboBox;
 import javax.swing.JPanel;
+import javax.swing.JTable;
+import javax.swing.JOptionPane;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 
@@ -24,6 +26,8 @@ public class DonationRequestView extends ModuleView {
     private final JTextField quantity = new JTextField();
     private final DefaultTableModel rows = tableModel("ID", "Date", "Category", "Quantity", "Unit", "Status");
 
+    private final JTable history = table(rows);
+
     private record Data(List<FoodCategory> categories, List<Unit> units, List<DonationRequest> requests) { }
 
     public DonationRequestView(BeneficiaryController controller) {
@@ -41,7 +45,22 @@ public class DonationRequestView extends ModuleView {
                 primaryButton("Submit request", this::submit)), BorderLayout.SOUTH);
 
         content.add(formCard, BorderLayout.NORTH);
-        content.add(UITheme.titledCard("Request History", scroll(table(rows))), BorderLayout.CENTER);
+        content.add(UITheme.titledCard("Request History", scroll(history)), BorderLayout.CENTER);
+        content.add(UITheme.actionBar(dangerButton("Cancel selected request", this::cancel)), BorderLayout.SOUTH);
+    }
+
+    private void cancel() {
+        int row = history.getSelectedRow();
+        if (row < 0 || !"PENDING".equals(history.getValueAt(row, 5))) {
+            throw new IllegalArgumentException("Select a pending request to cancel.");
+        }
+        int id = (int) history.getValueAt(row, 0);
+        if (JOptionPane.showConfirmDialog(frame, "Cancel request #" + id + "? This cannot be undone.",
+                "Cancel request", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        task(() -> {
+            controller.cancelOwnRequest(id);
+            return true;
+        }, saved -> refresh());
     }
 
     @Override

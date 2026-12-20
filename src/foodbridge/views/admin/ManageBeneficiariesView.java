@@ -9,6 +9,10 @@ import java.util.List;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
 import javax.swing.JList;
+import javax.swing.JLabel;
+import javax.swing.RowFilter;
+import javax.swing.table.TableRowSorter;
+import foodbridge.views.DatePicker;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -17,6 +21,8 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
 import foodbridge.controllers.BeneficiaryController;
+import foodbridge.patterns.command.CommandInvoker;
+import foodbridge.patterns.command.DecideRequestCommand;
 import foodbridge.models.donations.FoodDonation;
 import foodbridge.models.operations.DonationRequest;
 import foodbridge.models.users.Beneficiary;
@@ -28,25 +34,34 @@ import foodbridge.views.UITheme;
 /** Admin beneficiary management: households, request decisions, and manual delivery records. */
 public class ManageBeneficiariesView extends ModuleView {
     private final BeneficiaryController controller;
+    private final CommandInvoker invoker;
     private final DefaultTableModel beneficiaries = tableModel("ID", "Name", "Email", "Household size", "Needs", "Active");
     private final DefaultTableModel requests = tableModel("ID", "Beneficiary", "Date", "Category", "Quantity", "Unit", "Status");
     private final JTable requestTable = table(requests);
     private final JComboBox<Beneficiary> recipient = new JComboBox<>();
     private final JComboBox<FoodDonation> donation = new JComboBox<>();
     private final JComboBox<Volunteer> volunteer = new JComboBox<>();
-    private final JTextField date = new JTextField(LocalDate.now().toString());
+    private final DatePicker date = new DatePicker();
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final JComboBox<String> statusFilter = new JComboBox<>(
+            new String[] {"ALL", "PENDING", "APPROVED", "REJECTED", "CANCELLED"});
+    private final JLabel source = new JLabel("Manual distribution");
+    private List<DonationRequest> loadedRequests = List.of();
+    private List<FoodDonation> foods = List.of();
+    private Integer requestId;
     private final JTextField quantity = new JTextField();
 
     private record Data(List<Beneficiary> beneficiaries, List<DonationRequest> requests,
             List<FoodDonation> donations, List<Volunteer> volunteers) { }
 
-    public ManageBeneficiariesView(BeneficiaryController controller) {
+    public ManageBeneficiariesView(BeneficiaryController controller, CommandInvoker invoker) {
         super("FoodBridge - Manage beneficiaries", 1080, 660);
         this.controller = controller;
+        this.invoker = invoker;
         recipient.setRenderer(new UserRenderer());
         volunteer.setRenderer(new UserRenderer());
 
-        JTabbedPane tabs = new JTabbedPane();
+        date.setDate(LocalDate.now());
         UITheme.styleTabs(tabs);
 
         JPanel benTab = UITheme.cardPanel();
@@ -54,25 +69,37 @@ public class ManageBeneficiariesView extends ModuleView {
         tabs.addTab("Beneficiaries", benTab);
 
         JPanel requestPanel = UITheme.cardPanel();
+        TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(requests);
+        requestTable.setRowSorter(sorter);
+        statusFilter.addActionListener(event -> {
+            String status = (String) statusFilter.getSelectedItem();
+            sorter.setRowFilter("ALL".equals(status) ? null : RowFilter.regexFilter("^" + status + "$", 6));
+        });
+        JPanel filter = form();
+        field(filter, "Request status", statusFilter);
+        requestPanel.add(filter, BorderLayout.NORTH);
         requestPanel.add(scroll(requestTable), BorderLayout.CENTER);
         JPanel decisions = UITheme.actionBar(
+                button("Fulfill approved request", this::prefill),
                 dangerButton("Reject selected", () -> decide("REJECTED")),
                 primaryButton("Approve selected", () -> decide("APPROVED")));
         requestPanel.add(decisions, BorderLayout.SOUTH);
         tabs.addTab("Requests", requestPanel);
 
         JPanel deliveryForm = form();
+        field(deliveryForm, "Source", source);
         field(deliveryForm, "Beneficiary", recipient);
         field(deliveryForm, "Food donation", donation);
         field(deliveryForm, "Volunteer (optional)", volunteer);
-        field(deliveryForm, "Delivery date (yyyy-MM-dd)", date);
+        field(deliveryForm, "Delivery date", date);
         field(deliveryForm, "Recorded quantity", quantity);
 
         JPanel delivery = new JPanel(new BorderLayout(12, 12));
         delivery.setBackground(UITheme.BG_APP);
         delivery.setBorder(new EmptyBorder(12, 0, 0, 0));
         JPanel deliveryCard = UITheme.titledCard("Record Food Distribution", deliveryForm);
-        deliveryCard.add(UITheme.actionBar(primaryButton("Record distribution", this::record)), BorderLayout.SOUTH);
+        deliveryCard.add(UITheme.actionBar(ghostButton("Clear form", this::clearForm),
+                primaryButton("Record distribution", this::record)), BorderLayout.SOUTH);
         delivery.add(deliveryCard, BorderLayout.NORTH);
         tabs.addTab("Record distribution", delivery);
 
@@ -94,16 +121,57 @@ public class ManageBeneficiariesView extends ModuleView {
                     recipient.addItem(b);
                 }
             }
-            for (DonationRequest r : data.requests()) {
+            loadedRequests = data.requests();
+            for (DonationRequest r : loadedRequests) {
                 requests.addRow(new Object[] { r.getId(), r.getBeneficiary().getName(), r.getDate(),
                         r.getCategory().getName(), r.getQuantity(), r.getUnit().getName(), r.getStatus() });
             }
-            choices(donation, data.donations());
+            foods = data.donations();
             volunteer.removeAllItems();
             volunteer.addItem(null);
             data.volunteers().forEach(volunteer::addItem);
-            volunteer.setSelectedIndex(0);
+            clearForm();
         });
+    }
+
+    private void clearForm() {
+        requestId = null;
+        source.setText("Manual distribution");
+        recipient.setEnabled(true);
+        choices(donation, foods);
+        quantity.setText("");
+        date.setDate(LocalDate.now());
+        volunteer.setSelectedItem(null);
+    }
+
+    private void prefill() {
+        int row = requestTable.getSelectedRow();
+        if (row < 0) throw new IllegalArgumentException("Select an approved request first.");
+        DonationRequest request = loadedRequests.get(requestTable.convertRowIndexToModel(row));
+        if (!"APPROVED".equals(request.getStatus())) {
+            throw new IllegalArgumentException("Only approved requests can prefill a distribution.");
+        }
+        List<FoodDonation> matching = foods.stream()
+                .filter(food -> BeneficiaryController.matchesRequest(food, request)).toList();
+        if (matching.isEmpty()) {
+            throw new IllegalArgumentException("No donation matches the requested food category and unit.");
+        }
+        for (int i = 0; i < recipient.getItemCount(); i++) {
+            if (recipient.getItemAt(i).getId() == request.getBeneficiary().getId()) {
+                requestId = request.getId();
+                source.setText("Request #" + requestId + " — " + request.getCategory().getName()
+                        + " (" + request.getUnit().getName() + ")");
+                recipient.setSelectedIndex(i);
+                recipient.setEnabled(false);
+                choices(donation, matching);
+                quantity.setText(request.getQuantity().stripTrailingZeros().toPlainString());
+                date.setDate(LocalDate.now());
+                volunteer.setSelectedItem(null);
+                tabs.setSelectedIndex(2);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("This beneficiary is no longer active.");
     }
 
     private void decide(String status) {
@@ -117,10 +185,11 @@ public class ManageBeneficiariesView extends ModuleView {
             throw new IllegalArgumentException("Only pending requests can be approved or rejected.");
         }
         task(() -> {
-            controller.updateRequestStatus(id, status);
-            return true;
-        }, saved -> {
-            message("Request " + status.toLowerCase() + ".");
+            DecideRequestCommand command = new DecideRequestCommand(controller, id, status);
+            invoker.execute(command);
+            return command.wasNotified();
+        }, notified -> {
+            message("Request " + status.toLowerCase() + "." + notificationNote(notified));
             refresh();
         });
     }
@@ -133,16 +202,18 @@ public class ManageBeneficiariesView extends ModuleView {
             throw new IllegalArgumentException(
                     "Select a beneficiary and an existing food donation. Create food donations in the donation module first.");
         }
-        LocalDate delivered = LocalDate.parse(date.getText().trim());
+        LocalDate delivered = date.getDate();
         BigDecimal amount = new BigDecimal(quantity.getText().trim());
-        task(() -> {
-            controller.recordDistribution(b.getId(), food.getId(), v == null ? null : v.getId(), delivered, amount);
-            return true;
-        }, saved -> {
+        task(() -> controller.recordDistribution(b.getId(), food.getId(), v == null ? null : v.getId(),
+                delivered, amount, requestId), notified -> {
             quantity.setText("");
-            message("Distribution recorded.");
+            message("Distribution recorded." + notificationNote(notified));
             refresh();
         });
+    }
+
+    private static String notificationNote(boolean notified) {
+        return notified ? "" : " The beneficiary notification could not be sent.";
     }
 
     private static class UserRenderer extends DefaultListCellRenderer {

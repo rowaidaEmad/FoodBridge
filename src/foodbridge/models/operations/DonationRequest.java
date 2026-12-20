@@ -39,8 +39,8 @@ public class DonationRequest {
     public void setDate(LocalDate value) { date = Objects.requireNonNull(value, "Date is required."); }
     public String getStatus() { return status; }
     public void updateStatus(String value) {
-        if (value == null || !Set.of("PENDING", "APPROVED", "REJECTED").contains(value))
-            throw new IllegalArgumentException("Status must be PENDING, APPROVED or REJECTED.");
+        if (value == null || !Set.of("PENDING", "APPROVED", "REJECTED", "CANCELLED").contains(value))
+            throw new IllegalArgumentException("Status must be PENDING, APPROVED, REJECTED or CANCELLED.");
         status = value;
     }
 }

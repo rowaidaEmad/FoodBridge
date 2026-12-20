@@ -1,48 +1,60 @@
 package foodbridge.controllers;
 
 import java.time.LocalDate;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import foodbridge.models.operations.Distribution;
+import foodbridge.models.enums.AdminPermission;
+import foodbridge.models.operations.GeneratedReport;
 import foodbridge.models.operations.ImpactReport;
-import foodbridge.models.users.Admin;
-import foodbridge.models.users.User;
-import foodbridge.models.users.Volunteer;
+import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.patterns.template.*;
 import foodbridge.repositories.DistributionRepository;
+import foodbridge.services.AdminService;
 
-/** Admin reports derived from persisted distributions over an inclusive date range. */
 public class ReportController {
-    private final AuthController auth;
-    private final DistributionRepository distributionRepository;
-    public ReportController() { this(new AuthController()); }
-    public ReportController(AuthController auth) { this(auth,new DistributionRepository()); }
-    public ReportController(AuthController auth,DistributionRepository distributions) {
-        this.auth=Objects.requireNonNull(auth); this.distributionRepository=Objects.requireNonNull(distributions);
+    public enum ReportType {
+        IMPACT("Beneficiary Impact"), STATUS("Request Status"), DEMAND("Food Demand"),
+        ACTIVITY("Distribution Activity"), NOTIFICATIONS("Notification Delivery");
+
+        private final String label;
+        ReportType(String label) { this.label = label; }
+        @Override public String toString() { return label; }
     }
+
+    private final AccessGuard guard;
+    private final BeneficiaryImpactReportGenerator impact;
+
+    public ReportController() { this(new AuthController()); }
+    public ReportController(AuthController auth) { this(auth, new DistributionRepository()); }
+    public ReportController(AuthController auth, DistributionRepository distributions) {
+        guard = new AccessGuard(auth, new AdminService());
+        impact = new BeneficiaryImpactReportGenerator(Objects.requireNonNull(distributions));
+    }
+
+    public void requireReportAccess() {
+        guard.requireAdminPermission(AdminPermission.VIEW_REPORTS);
+    }
+
+    public GeneratedReport generate(ReportType type, LocalDate start, LocalDate end) {
+        requireReportAccess();
+        AbstractReportGenerator<?, ?> generator = switch (type) {
+            case IMPACT -> impact;
+            case STATUS -> new RequestStatusReportGenerator();
+            case DEMAND -> new FoodDemandReportGenerator();
+            case ACTIVITY -> new DistributionActivityReportGenerator();
+            case NOTIFICATIONS -> new NotificationDeliveryReportGenerator();
+        };
+        return generator.generate(start, end);
+    }
+
     /** Compatibility entry point: period format is yyyy-MM-dd..yyyy-MM-dd. */
     public ImpactReport generateReport(String period) {
-        if(period==null || period.split("\\.\\.",-1).length!=2) throw new IllegalArgumentException("Use yyyy-MM-dd..yyyy-MM-dd for the report period.");
-        String[] dates=period.split("\\.\\.");
-        return generateReport(LocalDate.parse(dates[0].trim()),LocalDate.parse(dates[1].trim()));
+        String[] dates = period == null ? new String[0] : period.split("\\.\\.", -1);
+        if (dates.length != 2) throw new IllegalArgumentException("Use yyyy-MM-dd..yyyy-MM-dd for the report period.");
+        return generateReport(LocalDate.parse(dates[0].trim()), LocalDate.parse(dates[1].trim()));
     }
-    public ImpactReport generateReport(LocalDate start,LocalDate end) {
-        User user=auth.getCurrentUser();
-        if(!(user instanceof Admin) || !user.isActive()) throw new SecurityException("Only logged-in admins can view impact reports.");
-        if(start==null || end==null || start.isAfter(end)) throw new IllegalArgumentException("Start date must be on or before the end date.");
-        var distributions=distributionRepository.findBetween(start,end);
-        Set<Integer> households=new HashSet<>();
-        Map<Integer,Volunteer> volunteers=new LinkedHashMap<>();
-        Map<Integer,Integer> counts=new LinkedHashMap<>();
-        for(Distribution d:distributions) {
-            households.add(d.getBeneficiary().getId());
-            Volunteer v=d.getVolunteer();
-            if(v!=null) { volunteers.putIfAbsent(v.getId(),v); counts.merge(v.getId(),1,Integer::sum); }
-        }
-        Map<Volunteer,Integer> perVolunteer=new LinkedHashMap<>();
-        counts.forEach((id,count) -> perVolunteer.put(volunteers.get(id),count));
-        return new ImpactReport(start+" to "+end,households.size(),distributions.size(),perVolunteer);
+
+    public ImpactReport generateReport(LocalDate start, LocalDate end) {
+        requireReportAccess();
+        return impact.impact(start, end);
     }
 }
