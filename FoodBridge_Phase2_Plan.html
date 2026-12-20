@@ -1064,7 +1064,7 @@ tbody tr:hover { background: var(--surface-alt); }
                 <td><strong>Beneficiary &amp; Reporting</strong><br><span class="member-badge m-rowaida">Rowaida</span></td>
                 <td><code>Beneficiary</code>, <code>DonationRequest</code>, <code>Distribution</code>, <code>ImpactReport</code>, <code>BeneficiaryController</code>, <code>ReportController</code>, 3 beneficiary views, <code>ManageBeneficiariesView</code>, <code>ImpactReportView</code>, full test runner.</td>
                 <td>Request approval doesn't notify beneficiary or link to distribution; <code>ImpactReport</code> shows <code>Meals: N/A</code> and only supports 1 report type; raw date text inputs; no export; beneficiaries can't cancel pending requests.</td>
-                <td><strong>Template Method</strong> (<code>AbstractReportGenerator</code> with Beneficiary Impact, Donation Summary &amp; Volunteer Activity reports + export), upgraded <code>ImpactReportView</code> with <code>DatePicker</code>, request notifications &amp; undo support, cancel pending request.</td>
+                <td><strong>Template Method</strong> with five reports (Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery), DatePicker and TXT/CSV export. Separate beneficiary tasks cover notifications, undo support and cancellation.</td>
               </tr>
               <tr>
                 <td><strong>Volunteer Management</strong><br><span class="member-badge m-lotfy">Lotfy</span></td>
@@ -1105,7 +1105,7 @@ tbody tr:hover { background: var(--surface-alt); }
             <li><strong>Key Module Dependencies:</strong>
               <ul>
                 <li>Somaya's <code>DonationWorkflowFacade</code> depends on Lotfy's <code>PickupTaskService.cancelTaskForDonation()</code> &amp; Habiba's <code>CommunicationService</code>.</li>
-                <li>Rowaida's <code>ReportController</code> &amp; <code>AbstractReportGenerator</code> depend on Nader's <code>ReportAccessProxy</code> and read-only queries from Somaya's <code>DonationRepository</code> &amp; Lotfy's <code>VolunteerRepository</code>.</li>
+                <li>Rowaida uses <code>AccessGuard</code> for VIEW_REPORTS and reads DistributionRepository, DonationRequestRepository and NotificationRepository. The reports require no new tables.</li>
                 <li>Nader's <code>Command</code>s &amp; <code>AdminDashboardView</code> integrate screens/services from all 4 teammates.</li>
               </ul>
             </li>
@@ -1273,7 +1273,7 @@ tbody tr:hover { background: var(--surface-alt); }
           <rect x="554" y="284" width="222" height="58" rx="8" fill="#ecfdf5" stroke="#059669"/>
           <text x="564" y="302" font-size="11.5" font-weight="800" fill="#065f46">TEMPLATE METHOD (Rowaida)</text>
           <text x="564" y="318" font-size="10" fill="#065f46">AbstractReportGenerator</text>
-          <text x="564" y="332" font-size="10" fill="#065f46">Impact / Donation / Volunteer + Export</text>
+          <text x="564" y="332" font-size="10" fill="#065f46">5 admin reports + TXT / CSV</text>
 
           <rect x="788" y="284" width="222" height="58" rx="8" fill="#fdf2f8" stroke="#db2777"/>
           <text x="798" y="302" font-size="11.5" font-weight="800" fill="#9d174d">ADAPTER (Habiba)</text>
@@ -1362,7 +1362,7 @@ tbody tr:hover { background: var(--surface-alt); }
 
             <rect x="186" y="114" width="140" height="54" rx="8" fill="#ecfdf5" stroke="#059669"/>
             <text x="256" y="135" text-anchor="middle" font-size="11" font-weight="800" fill="#065f46">ReportGenerator</text>
-            <text x="256" y="151" text-anchor="middle" font-size="9.5" fill="#065f46">Template Method (3x)</text>
+            <text x="256" y="151" text-anchor="middle" font-size="9.5" fill="#065f46">Template Method (5 reports)</text>
 
             <rect x="352" y="114" width="134" height="54" rx="8" fill="#fdf2f8" stroke="#db2777"/>
             <text x="419" y="135" text-anchor="middle" font-size="11" font-weight="800" fill="#9d174d">CommService</text>
@@ -1513,7 +1513,7 @@ tbody tr:hover { background: var(--surface-alt); }
             <li><strong>Nader:</strong> <code>patterns/proxy</code> (<code>N-02</code>) + <code>patterns/command</code> (<code>N-03</code>).</li>
             <li><strong>Habiba:</strong> <code>patterns/adapter</code> (<code>H-01</code>) + <code>CommunicationService</code> (<code>H-02</code>).</li>
             <li><strong>Lotfy:</strong> <code>patterns/state</code> (<code>L-01</code>) + DB donation status sync (<code>L-02</code>).</li>
-            <li><strong>Rowaida:</strong> <code>patterns/template</code> (<code>R-01</code>) + 3 report generators.</li>
+            <li><strong>Rowaida:</strong> <code>patterns/template</code> (<code>R-01</code>) + five report generators.</li>
             <li><strong>Somaya:</strong> <code>patterns/facade</code> (<code>S-01</code>) + safe cancellation (<code>S-02</code>).</li>
           </ul>
         </div>
@@ -1556,7 +1556,7 @@ tbody tr:hover { background: var(--surface-alt); }
           <ul style="margin:0;padding-left:18px;font-size:13.5px;">
             <li><strong>Protected <code>main</code>:</strong> Always compilable (<code>mvn test-compile</code>) and passing all tests; updated only from <code>develop</code> at milestone freezes.</li>
             <li><strong>Integration branch <code>develop</code>:</strong> Created from Phase 1 final commit. All Phase 2 feature PRs target <code>develop</code>.</li>
-            <li><strong>Feature branches:</strong> <code>feat/nader-contracts-migration</code>, <code>feat/nader-proxy-command</code>, <code>feat/habiba-adapter-comm</code>, <code>feat/lotfy-state-pickups</code>, <code>feat/rowaida-template-reports</code>, <code>feat/somaya-facade-donations</code>, <code>feat/nader-admin-dashboard</code>.</li>
+            <li><strong>Feature branches:</strong> <code>feat/nader-contracts-migration</code>, <code>feat/nader-proxy-command</code>, <code>feat/habiba-adapter-comm</code>, <code>feat/lotfy-state-pickups</code>, <code>template-meth-pattern</code>, <code>feat/somaya-facade-donations</code>, <code>feat/nader-admin-dashboard</code>.</li>
             <li><strong>PR Rule:</strong> No direct pushes to <code>main</code> or <code>develop</code>. Nader reviews cross-module interface touches; every PR must compile cleanly with <code>mvn compile</code> and pass existing Phase 1 tests.</li>
           </ul>
         </div>
@@ -1644,7 +1644,7 @@ boolean reopenCancelled(int eventId);</pre>
             <li><strong>Simulated vs. Live External Gateways (Habiba):</strong> Email, SMS, and Social Media adaptees will be realistic local simulated clients (validating addresses/phone formats, returning external message IDs, logging dispatch payloads) so the demo works 100% offline without paid SMTP/Twilio API keys.</li>
             <li><strong>Admin Permission Bootstrap (Nader):</strong> Seed a default super-admin permission set in <code>seed.sql</code> / <code>phase2_migration.sql</code>; clarify whether an admin with zero permissions is denied all gated screens (recommended for clear Proxy demonstration) with a bootstrap script for demo accounts.</li>
             <li><strong>Test Runner Standard:</strong> Keep zero new Maven dependencies (stay pure JDK 17 + PostgreSQL JDBC + Python isolated-cluster runners like <code>tests/run-merged-tests.py</code>) to avoid build breakage on lab machines.</li>
-            <li><strong>Meals Delivered Metric (Rowaida):</strong> Agree whether to keep explicit <code>N/A</code> for mixed-unit food donations or compute meal count strictly from items whose unit is <code>"meals"</code> (recommended: sum quantities where <code>unit = 'meals'</code> and clearly label other units separately!).</li>
+            <li><strong>Reporting units (Rowaida)</strong> Food Demand keeps each category and unit separate. Impact counts deliveries and households without converting quantities to meals.</li>
           </ul>
           <div class="callout" style="margin-bottom:0;">
             <strong>Definition of Done (Phase 2):</strong> Compiles cleanly with <code>mvn compile</code> on JDK 17; <code>phase2_migration.sql</code> runs idempotently on both fresh and Phase 1 DBs; all 6 patterns live in <code>patterns/&lt;name&gt;</code> and are exercised from real Swing workflows; all Phase 1 + Phase 2 tests pass; updated class diagram matches code; every member can explain and live-demo their pattern.
@@ -1689,7 +1689,7 @@ boolean reopenCancelled(int eventId);</pre>
           <li><strong>Somaya (Facade — 1.5 min):</strong> Log in as Donor &rarr; use one-click Money Donation + Pay + Decorated Receipt (show Facade orchestrating Factory, Strategy, Decorator &amp; Notification). Submit a Food Donation and show automatic <code>PickupTask</code> creation.</li>
           <li><strong>Lotfy (State — 1.5 min):</strong> Log in as Volunteer &rarr; walk <code>PickupTask</code> through <code>Pending &rarr; Assigned &rarr; PickedUp &rarr; Delivered</code>; demonstrate illegal transition rejection (e.g., delivering before picking up) and show <code>donations.status_id</code> automatically updated to <code>Delivered</code> + volunteer hours credited.</li>
           <li><strong>Habiba (Adapter — 1.5 min):</strong> Switch to Admin <code>BroadcastView</code> &rarr; send an Event Reminder &amp; Donor Thank-You across Email, SMS, In-App, and Social Media channels; show delivery receipts &amp; upgraded <code>NotificationsView</code> inbox.</li>
-          <li><strong>Rowaida (Template Method — 1.5 min):</strong> Submit &amp; approve a Beneficiary <code>DonationRequest</code> (showing beneficiary notification), then open <code>ImpactReportView</code> &rarr; switch dynamically between Beneficiary Impact, Donation Summary, and Volunteer Activity reports and export a report file.</li>
+          <li><strong>Rowaida (Template Method, 1.5 min)</strong> Open Impact reports with VIEW_REPORTS. Pick a period, switch between Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery. Explain the optional footer, then export the table as CSV or the full report as TXT.</li>
           <li><strong>Nader (Proxy + Command + Admin Dashboard — 2 min):</strong> Open <code>AdminDashboardView</code>; demonstrate <strong>Proxy</strong> by removing <code>VIEW_REPORTS</code> permission from a test admin and showing instant <code>SecurityException</code> denial, then restoring it + showing cached report hit; demonstrate <strong>Command</strong> by cancelling an Event or toggling a User, clicking <strong>Undo Last Action</strong>, and showing the persisted <code>audit_logs</code> trail.</li>
         </ol>
       </div>
@@ -1961,8 +1961,8 @@ const MEMBERS = [
     complexity: 'Medium-High',
     storyPoints: 23,
     mainResponsibilities: [
-      'Implement Template Method Pattern (AbstractReportGenerator) powering 3 concrete reports: Beneficiary Impact, Donation Summary, and Volunteer Activity.',
-      'Refactor ReportController to run behind Nader’s ReportAccessProxy and upgrade ImpactReportView with report selector, DatePicker, real meal/fulfillment metrics, and file export (.txt/.csv).',
+      'Implement five Template Method reports covering Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery.',
+      'Check VIEW_REPORTS through AccessGuard, preserve the legacy ImpactReport methods and provide date pickers, dynamic tables and TXT/CSV export.',
       'Connect DonationRequest approval/rejection and Distribution recording to Habiba’s CommunicationService so beneficiaries receive instant notifications.',
       'Add DonationRequestRepository.revertToPending() for Nader’s Command undo, allow beneficiaries to cancel their own PENDING requests, and expand Beneficiary tests.'
     ],
@@ -1980,49 +1980,50 @@ const MEMBERS = [
       'tests/BeneficiaryModuleTest.java'
     ],
     newFiles: [
-      'src/foodbridge/patterns/template/ReportCriteria.java',
-      'src/foodbridge/patterns/template/GeneratedReport.java',
+      'src/foodbridge/models/operations/GeneratedReport.java',
       'src/foodbridge/patterns/template/AbstractReportGenerator.java',
       'src/foodbridge/patterns/template/BeneficiaryImpactReportGenerator.java',
-      'src/foodbridge/patterns/template/DonationSummaryReportGenerator.java',
-      'src/foodbridge/patterns/template/VolunteerActivityReportGenerator.java',
+      'src/foodbridge/patterns/template/RequestStatusReportGenerator.java',
+      'src/foodbridge/patterns/template/FoodDemandReportGenerator.java',
+      'src/foodbridge/patterns/template/DistributionActivityReportGenerator.java',
+      'src/foodbridge/patterns/template/NotificationDeliveryReportGenerator.java',
       'tests/ReportTemplateTest.java'
     ],
     dependencies: [
-      'Nader (N-02): ReportAccessProxy wrapping ReportController report generation.',
+      'AccessGuard checks the current admin and VIEW_REPORTS before generation and export.',
       'Habiba (H-02): CommunicationService to notify beneficiaries on request decisions & deliveries.',
-      'Somaya & Lotfy: Read-only repository queries (DonationRepository.findAll / VolunteerRepository.findAllActive) for cross-module report generators.'
+      'Use DistributionRepository, DonationRequestRepository and NotificationRepository. Phase 2 communication fields provide channel and delivery status.'
     ],
     recommendedOrder: [
       '1. R-03 (DB hook first): Add revertToPending(int) in DonationRequestRepository so Nader’s DecideRequestCommand can undo cleanly.',
-      '2. R-01: Build AbstractReportGenerator (final template method + primitive operations + hook) and all 3 concrete generators.',
+      '2. R-01: Implement the shared algorithm, the optional footer and five concrete reports.',
       '3. R-02: Refactor ReportController & upgrade ImpactReportView (report type dropdown, DatePicker, metrics summary, .txt/.csv export).',
       '4. R-03 (Notifications & Fulfillment): Wire CommunicationService on request approval/rejection and delivery recording; add "Fulfill Approved Request" helper.',
       '5. R-04 & R-05: Allow beneficiary to cancel own PENDING request, polish validation, and run BeneficiaryModuleTest + ReportTemplateTest.'
     ],
     acceptanceCriteria: [
-      'AbstractReportGenerator.generate(ReportCriteria) is declared final and enforces the exact sequence: validate -> fetch -> aggregate -> header -> body -> footer (hook) -> assemble.',
-      'All 3 concrete generators produce accurate metrics from live PostgreSQL data without duplicating validation or export code.',
-      'ImpactReportView lets admins pick any of the 3 report types using DatePicker and export formatted output to disk.',
+      'The final generate(start, end) method validates dates, fetches records, calculates statistics, builds the summary and rows, calls getFooter() and returns a GeneratedReport.',
+      'All five concrete generators produce accurate metrics from live PostgreSQL data without duplicating validation or export code.',
+      'ImpactReportView lets admins pick any of the five report types using DatePicker and export formatted output to disk.',
       'Approving/rejecting a DonationRequest or recording a Distribution notifies the beneficiary.',
       'All existing BeneficiaryModuleTest assertions remain 100% green.'
     ],
     testScenarios: [
-      'Invalid date range (start > end or null) rejected identically across all 3 generators by base validateCriteria().',
-      'BeneficiaryImpactReportGenerator computes households served, total distributions, request approval rate, and meals (for items in unit="meals").',
-      'DonationSummaryReportGenerator computes monetary totals grouped by method (cash/check/online) and food donation counts by status.',
-      'VolunteerActivityReportGenerator computes total volunteer hours, deliveries per volunteer, and certificates issued.',
+      'Invalid date range (start > end or null) rejected identically across all five generators by base validateDates().',
+      'Impact counts households once and groups volunteer deliveries by ID.',
+      'Request Status measures current outcomes. Food Demand sums quantities by category and unit.',
+      'Distribution Activity counts deliveries by date. Notification Delivery counts sends and failures by channel independently of read status.',
       'Beneficiary can cancel own PENDING request, but cannot cancel an APPROVED/REJECTED request or another beneficiary’s request.'
     ],
     deliverables: [
-      'patterns/template/* package (AbstractReportGenerator + 3 concrete generators + DTOs)',
+      'patterns/template package (one superclass and five generators) plus the GeneratedReport model',
       'Refactored ReportController & upgraded ImpactReportView with export',
       'Updated BeneficiaryController, DonationRequestRepository & ManageBeneficiariesView',
       'tests/ReportTemplateTest.java + updated BeneficiaryModuleTest.java'
     ],
     oralTopics: [
       'Why is generate() declared final in AbstractReportGenerator? (Prevents subclasses from breaking the invariant algorithm skeleton — Hollywood Principle: "Don’t call us, we’ll call you").',
-      'What is the difference between abstract primitive operations (fetchData, aggregate) and hook methods (formatFooter, includeBreakdown)?',
+      'Which operations must each generator implement, and when should it override getFooter()? ',
       'Template Method (inheritance-based fixed skeleton) vs. Strategy (composition-based swappable full algorithm) vs. Phase 1 Factory Method.'
     ]
   },
@@ -2102,7 +2103,7 @@ const TRACEABILITY = [
   { item: 'Command Pattern (1 pt)', owner: 'Nader', support: ['Lotfy', 'Rowaida'], tasks: ['N-03', 'N-05'], module: 'Events & Admin Core', deliverable: 'patterns/command/* + AuditLogRepository + Undo button in AdminDashboardView & ManageEventsView', criteria: '6 concrete commands implement execute()+undo(); every execution & undo logged to audit_logs and restores exact DB state.', verify: 'Live demo: cancel Event / toggle User / decide Request -> click Undo -> DB & UI revert; Phase2PatternsTest.' },
   { item: 'Adapter Pattern (1 pt)', owner: 'Habiba', support: ['Nader'], tasks: ['H-01', 'H-02', 'H-03', 'H-04', 'H-05'], module: 'Communication', deliverable: 'patterns/adapter/* (Email, SMS, Social, In-App adapters) + CommunicationService + BroadcastView', criteria: '3 incompatible external gateway APIs adapted cleanly to NotificationChannel; CommunicationService depends only on target interface.', verify: 'Live demo: send multi-channel broadcast & event reminder -> inspect delivery receipts & NotificationsView; CommunicationAdapterTest.' },
   { item: 'Facade Pattern (1 pt)', owner: 'Somaya', support: ['Lotfy', 'Habiba'], tasks: ['S-01', 'S-02', 'S-04', 'S-05'], module: 'Donations', deliverable: 'patterns/facade/DonationWorkflowFacade + one-click donor flow + safe food-donation cancel', criteria: 'Single facade coordinates Factory, Strategy, Decorator, PickupTaskService, and CommunicationService; zero orphan pickup tasks on cancel.', verify: 'Live demo: one-click Money Donate+Pay+Receipt; cancel FoodDonation -> verify PickupTask becomes CANCELLED; DonationFacadeTest.' },
-  { item: 'Template Method Pattern (1 pt)', owner: 'Rowaida', support: ['Somaya', 'Lotfy'], tasks: ['R-01', 'R-02', 'R-05'], module: 'Beneficiary & Reports', deliverable: 'patterns/template/AbstractReportGenerator + 3 concrete report generators + upgraded ImpactReportView', criteria: 'final generate() enforces fixed 6-step skeleton with abstract steps and optional footer hook across Impact, Donation, and Volunteer reports.', verify: 'Live demo: generate & export all 3 report types from ImpactReportView; ReportTemplateTest.' },
+  { item: 'Template Method Pattern (1 pt)', owner: 'Rowaida', support: ['Nader', 'Habiba'], tasks: ['R-01', 'R-02', 'R-05'], module: 'Beneficiary & Reports', deliverable: 'Five concrete generators, GeneratedReport and ImpactReportView', criteria: 'The final generate(start, end) method validates dates, fetches records, calculates statistics, builds the summary and rows, calls getFooter() and returns a GeneratedReport.', verify: 'Run the beneficiary suite with --gui and demonstrate TXT and CSV export.' },
   { item: 'State Pattern (1 pt)', owner: 'Lotfy', support: ['Somaya'], tasks: ['L-01', 'L-02', 'L-05'], module: 'Volunteer & Pickups', deliverable: 'patterns/state/* (PickupTaskState + 5 concrete states) + Donation status sync', criteria: 'Zero status if/switch checks in PickupTask; illegal transitions rejected by state class; delivery updates donations.status_id to Delivered.', verify: 'Live demo: walk task Pending->Assigned->PickedUp->Delivered, trigger illegal transition error, verify donation status; PickupTaskStateTest.' },
   { item: 'Proxy Pattern (1 pt)', owner: 'Nader', support: ['Rowaida'], tasks: ['N-02', 'N-05', 'N-06'], module: 'Admin Core & Security', deliverable: 'patterns/proxy/AdminOperationsProxy & ReportAccessProxy + enforced AdminPermission checks', criteria: 'Unauthorized users/admins without permission receive SecurityException before RealSubject executes; report proxy caches identical queries.', verify: 'Live demo: revoke VIEW_REPORTS in AdminPermissionsView -> report blocked -> re-grant -> report succeeds & caches; Phase2PatternsTest.' },
   { item: 'Admin Pages (1 pt)', owner: 'Nader', support: ['Somaya', 'Habiba', 'Lotfy', 'Rowaida'], tasks: ['N-05', 'S-03', 'H-04', 'L-03', 'R-02'], module: 'Admin Dashboard (All)', deliverable: 'AdminDashboardView (KPIs + Audit/Undo) + ManageDonationsView + BroadcastView + upgraded Events/Beneficiaries/Volunteers/Permissions views', criteria: 'Unified Admin dashboard replaces flat HomeView menu; every core entity + lookup table + permissions + broadcasts manageable by Admin.', verify: 'Live walkthrough of every tab in AdminDashboardView as logged-in Admin + Swing GUI smoke tests.' },
@@ -2245,51 +2246,54 @@ const PATTERNS = [
     module: 'Beneficiary Management & Program Reporting',
     pkg: 'src/foodbridge/patterns/template/',
     complexity: 'Medium-High',
-    problem: 'ReportController currently hardcodes one inline report (ImpactReport) directly inside a 20-line method with Meals hardcoded to N/A, no donation financial/in-kind report, no volunteer activity report, and no export capability. Adding new report types by copy-pasting would duplicate date validation, header formatting, aggregation scaffolding, and file export.',
-    whyAppropriate: 'Every organizational report follows the exact same invariant lifecycle (validate date range -> query domain data -> compute KPIs -> render header -> render detailed rows -> optional footer/notes hook -> assemble/export), while only the data-fetching and metric-computation steps vary per report type.',
-    approach: 'Create AbstractReportGenerator with a final generate(ReportCriteria) template method calling shared steps (validateCriteria, buildHeader, assembleReport), abstract primitive operations (getReportTitle, fetchData, computeSummaryMetrics, buildTableHeaders, buildDetailRows), and an optional hook (buildFooterNotes). Implement 3 concrete generators and wire ReportController + ImpactReportView to select any generator dynamically.',
+    problem: 'The original impact screen had fixed volunteer columns. Each new report needs different data, calculations and headings.',
+    whyAppropriate: 'Each report uses the same date checks and result structure. Subclasses determine the data source, statistics, summary, rows and optional footer.',
+    approach: 'The final generate(start, end) method validates dates, fetches records, calculates statistics, builds the summary and rows, calls getFooter() and returns a GeneratedReport.',
     participants: [
-      'AbstractClass — AbstractReportGenerator: defines final GeneratedReport generate(ReportCriteria) skeleton, shared date-range validation, shared text/CSV exporter, and hook buildFooterNotes().',
-      'ConcreteClass 1 — BeneficiaryImpactReportGenerator: queries DistributionRepository & DonationRequestRepository; computes households served, distributions count, request approval rate, meals delivered (where unit="meals"), and deliveries per volunteer.',
-      'ConcreteClass 2 — DonationSummaryReportGenerator: queries DonationRepository; computes total monetary amount by payment method (cash/check/online), total paid vs. unpaid, and food donation counts by status.',
-      'ConcreteClass 3 — VolunteerActivityReportGenerator: queries VolunteerRepository, PickupTaskRepository & CertificateRepository; computes total hours by source (PICKUP/EVENT/MANUAL), completed tasks, and certificates issued.',
-      'DTOs — ReportCriteria (startDate, endDate, optional areaFilter) and GeneratedReport (title, period, summaryKPIs map, tableColumns, tableRows, footerNotes, toPlainText(), toCsv()).'
+      'AbstractReportGenerator holds the title and columns and defines the final algorithm. Its default footer is empty.',
+      'BeneficiaryImpactReportGenerator counts unique households and deliveries per volunteer.',
+      'RequestStatusReportGenerator counts current statuses for requests submitted during the period.',
+      'FoodDemandReportGenerator groups requested quantities by category and unit.',
+      'DistributionActivityReportGenerator reports daily counts, active-day averages and the busiest day.',
+      'NotificationDeliveryReportGenerator compares sent and failed notifications by channel.',
+      'GeneratedReport holds the title, period, summary, columns, rows and footer. TXT includes the entire report. CSV contains the table.'
     ],
     modifiedFiles: [
-      'src/foodbridge/controllers/ReportController.java (delegate to AbstractReportGenerator registry behind Nader’s ReportAccessProxy; keep generateReport(LocalDate, LocalDate) compatible for existing BeneficiaryModuleTest!)',
+      'src/foodbridge/controllers/ReportController.java (check VIEW_REPORTS, select a generator and retain both legacy methods)',
       'src/foodbridge/views/admin/ImpactReportView.java (add Report Type JComboBox, replace raw JTextField dates with DatePicker, dynamically render columns/KPIs, add Export TXT/CSV button)'
     ],
     newFiles: [
-      'src/foodbridge/patterns/template/ReportCriteria.java',
-      'src/foodbridge/patterns/template/GeneratedReport.java',
+      'src/foodbridge/models/operations/GeneratedReport.java',
       'src/foodbridge/patterns/template/AbstractReportGenerator.java',
       'src/foodbridge/patterns/template/BeneficiaryImpactReportGenerator.java',
-      'src/foodbridge/patterns/template/DonationSummaryReportGenerator.java',
-      'src/foodbridge/patterns/template/VolunteerActivityReportGenerator.java',
+      'src/foodbridge/patterns/template/RequestStatusReportGenerator.java',
+      'src/foodbridge/patterns/template/FoodDemandReportGenerator.java',
+      'src/foodbridge/patterns/template/DistributionActivityReportGenerator.java',
+      'src/foodbridge/patterns/template/NotificationDeliveryReportGenerator.java',
       'tests/ReportTemplateTest.java'
     ],
-    integration: 'Nader’s ReportAccessProxy wraps ReportController to enforce VIEW_REPORTS permission and cache GeneratedReport results. Existing ImpactReport compatibility method remains intact so Phase 1 BeneficiaryModuleTest stays 100% green.',
+    integration: 'ReportController selects a generator with ReportType and checks VIEW_REPORTS through AccessGuard. The view displays the returned snapshot and rechecks access before saving.',
     pitfalls: [
-      'Forgetting the final modifier on generate(ReportCriteria) — without final, subclasses could override and break the template skeleton.',
+      'Forgetting the final modifier on generate(start, end) — without final, subclasses could override and break the template skeleton.',
       'Breaking existing BeneficiaryModuleTest by removing ReportController.generateReport(LocalDate, LocalDate) — keep it delegating to BeneficiaryImpactReportGenerator.',
       'Confusing Template Method with Phase 1 DonationFactory — keep Template Method strictly in patterns/template/ for multi-step report generation.'
     ],
     acceptanceCriteria: [
       'AbstractReportGenerator.generate() is final and orchestrates validate -> fetch -> compute -> format -> footer hook.',
-      'All 3 concrete generators work on live PostgreSQL data and produce structured GeneratedReport tables + KPI summaries.',
-      'ImpactReportView switches seamlessly between all 3 reports using DatePicker and exports valid .txt/.csv files.',
+      'All five concrete generators work on live PostgreSQL data and produce structured GeneratedReport tables + KPI summaries.',
+      'ImpactReportView switches seamlessly between all five reports using DatePicker and exports valid .txt/.csv files.',
       'Existing BeneficiaryModuleTest passes with zero regressions.'
     ],
     testingScenarios: [
-      'All 3 generators throw IllegalArgumentException when start > end or dates are null (shared template step).',
-      'BeneficiaryImpactReportGenerator matches exact households served, deliveries, and request approval percentages.',
-      'DonationSummaryReportGenerator accurately sums paid money donations and counts food donations in range.',
-      'VolunteerActivityReportGenerator accurately totals hours and completed deliveries; CSV export escapes commas cleanly.'
+      'All five generators throw IllegalArgumentException when start > end or dates are null (shared template step).',
+      'Verify impact totals, daily counts, status percentages and separate food units.',
+      'Verify that a failed but read email counts as failed and that CSV escapes quotes and commas.',
+      'Deny admins without VIEW_REPORTS. Switch between all five reports in the Swing smoke test.'
     ],
     oralQuestions: [
       { q: 'Why is the template method marked final, and what is the Hollywood Principle?', a: 'Marking generate() final guarantees every report executes validation, header, body, and footer in the exact required order. The superclass calls the subclass hooks ("Don’t call us, we’ll call you"), inverting control safely.' },
-      { q: 'What is the difference between a hook method and an abstract step in your AbstractReportGenerator?', a: 'Abstract steps like fetchData() and buildDetailRows() MUST be implemented by every report subclass. Hook methods like buildFooterNotes() provide a sensible default (e.g., timestamp + disclaimer) that subclasses can optionally override.' },
-      { q: 'Why use Template Method instead of Strategy for reports?', a: 'All reports share 60% invariant boilerplate (validation, date formatting, layout, CSV export) and only vary specific internal steps. Inheritance via Template Method avoids duplicating that shared pipeline.' }
+      { q: 'Which report operations are required and which are optional?', a: 'Each subclass implements fetchData, calculateStatistics, summary and buildReportRows. It can override getFooter to add a note.' },
+      { q: 'Why use Template Method for reports?', a: 'The superclass controls the sequence. Each generator can specialize the calculations without repeating validation or assembly.' }
     ]
   },
   {
@@ -2730,29 +2734,29 @@ const TASKS = [
     id: 'R-01', member: 'Rowaida', module: 'Beneficiary & Reports', type: 'Pattern', pattern: 'Template Method',
     priority: 'Critical', complexity: 'High', points: 6, blocker: false,
     title: 'Implement Multi-Report Template Method Pipeline (patterns/template)',
-    summary: 'Create AbstractReportGenerator with final generate(ReportCriteria) template skeleton plus 3 concrete generators: BeneficiaryImpactReportGenerator, DonationSummaryReportGenerator, and VolunteerActivityReportGenerator.',
+    summary: 'Implement Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery using one final generation method.',
     deps: ['N-01'],
-    files: ['src/foodbridge/patterns/template/ReportCriteria.java (new)', 'src/foodbridge/patterns/template/GeneratedReport.java (new)', 'src/foodbridge/patterns/template/AbstractReportGenerator.java (new)', 'src/foodbridge/patterns/template/BeneficiaryImpactReportGenerator.java (new)', 'src/foodbridge/patterns/template/DonationSummaryReportGenerator.java (new)', 'src/foodbridge/patterns/template/VolunteerActivityReportGenerator.java (new)'],
+    files: ['src/foodbridge/models/operations/GeneratedReport.java', 'src/foodbridge/patterns/template/AbstractReportGenerator.java', 'src/foodbridge/patterns/template/BeneficiaryImpactReportGenerator.java', 'src/foodbridge/patterns/template/RequestStatusReportGenerator.java', 'src/foodbridge/patterns/template/FoodDemandReportGenerator.java', 'src/foodbridge/patterns/template/DistributionActivityReportGenerator.java', 'src/foodbridge/patterns/template/NotificationDeliveryReportGenerator.java'],
     steps: [
-      'Define ReportCriteria (startDate, endDate) and GeneratedReport (title, period, summaryKPIs, columns, rows, footer, toPlainText(), toCsv()).',
-      'Implement AbstractReportGenerator with final generate(ReportCriteria) invoking validateCriteria() -> fetchData() -> computeMetrics() -> buildHeader() -> buildTableRows() -> buildFooterHook() -> assemble().',
-      'Implement BeneficiaryImpactReportGenerator (households served, deliveries, request approval rate, meal count for items in unit="meals"), DonationSummaryReportGenerator, and VolunteerActivityReportGenerator.'
+      'Define GeneratedReport with shared table, text and CSV formatting.',
+      'The final generate(start, end) method validates dates, fetches records, calculates statistics, builds the summary and rows, calls getFooter() and returns a GeneratedReport.',
+      'Use existing distribution, request and notification repositories. Separate units and distinguish delivery from read status.'
     ],
-    acceptance: 'All 3 reports share the invariant final template skeleton, produce accurate PostgreSQL metrics, and export clean text/CSV.'
+    acceptance: 'All five reports share the invariant final template skeleton, produce accurate PostgreSQL metrics, and export clean text/CSV.'
   },
   {
     id: 'R-02', member: 'Rowaida', module: 'Beneficiary & Reports', type: 'Non-Pattern', pattern: null,
     priority: 'High', complexity: 'Medium', points: 5, blocker: false,
-    title: 'Refactor ReportController (with Proxy) & Upgrade ImpactReportView',
-    summary: 'Wire ReportController to use AbstractReportGenerator behind Nader’s ReportAccessProxy while maintaining Phase 1 ImpactReport compatibility; upgrade ImpactReportView with report-type selector, DatePicker, dynamic table columns, and Export to TXT/CSV.',
+    title: 'Add five report options and export to the admin screen',
+    summary: 'Use AccessGuard and ReportType in ReportController. Keep the existing impact methods and display each report in the same Swing screen.',
     deps: ['R-01', 'N-02'],
     files: ['src/foodbridge/controllers/ReportController.java', 'src/foodbridge/views/admin/ImpactReportView.java'],
     steps: [
-      'Register all 3 generators in ReportController and route generate(type, start, end) through ReportAccessProxy.',
+      'Check VIEW_REPORTS before generating and exporting. Select a generator with ReportType.',
       'Keep legacy generateReport(LocalDate, LocalDate) returning ImpactReport so BeneficiaryModuleTest remains unbroken.',
-      'Upgrade ImpactReportView: add Report Type JComboBox, replace raw JTextField dates with existing DatePicker, add "Bypass Cache / Refresh" and "Export Report (.txt/.csv)" buttons.'
+      'Add a report selector, two date pickers, dynamic columns, summary, footer and TXT/CSV buttons.'
     ],
-    acceptance: 'Admins can generate and export all 3 report types from ImpactReportView; unauthorized admins are blocked by ReportAccessProxy.'
+    acceptance: 'Admins with VIEW_REPORTS can generate and export all five reports. Other users are denied.'
   },
   {
     id: 'R-03', member: 'Rowaida', module: 'Beneficiary & Reports', type: 'Non-Pattern', pattern: null,
@@ -2786,12 +2790,12 @@ const TASKS = [
     id: 'R-05', member: 'Rowaida', module: 'Beneficiary & Reports', type: 'Non-Pattern', pattern: null,
     priority: 'Medium', complexity: 'Low', points: 3, blocker: false,
     title: 'Write ReportTemplateTest & Expand BeneficiaryModuleTest',
-    summary: 'Create tests/ReportTemplateTest.java covering all 3 report generators, invalid date ranges, CSV escaping, and export; verify existing tests/run-beneficiary-tests.py --gui stays 100% green.',
+    summary: 'Create tests/ReportTemplateTest.java covering all five report generators, invalid date ranges, CSV escaping, and export; verify existing tests/run-beneficiary-tests.py --gui stays 100% green.',
     deps: ['R-02', 'R-04'],
-    files: ['tests/ReportTemplateTest.java (new)', 'tests/BeneficiaryModuleTest.java'],
+    files: ['tests/ReportTemplateTest.java', 'tests/BeneficiaryModuleTest.java', 'tests/BeneficiaryGuiSmokeTest.java'],
     steps: [
-      'Test BeneficiaryImpact, DonationSummary, and VolunteerActivity generators against seeded test DB data.',
-      'Verify shared validateCriteria() throws IllegalArgumentException across all 3 subclasses.',
+      'Test all five generators against isolated PostgreSQL fixtures and switch reports in Swing.',
+      'Verify shared validateDates() throws IllegalArgumentException across all five subclasses.',
       'Add tests for cancelOwnRequest() and beneficiary notification creation on approval.'
     ],
     acceptance: 'ReportTemplateTest and run-beneficiary-tests.py pass with zero regressions.'
@@ -2878,7 +2882,7 @@ const TESTING_CHECKS = [
   { id: 'T-04', cat: 'State (Lotfy)', text: 'Delivering a PickupTask atomically updates pickup_tasks, distributions, volunteer_hours, AND donations.status_id = Delivered.' },
   { id: 'T-05', cat: 'Adapter (Habiba)', text: 'CommunicationAdapterTest passes: Email, SMS, Social, and In-App adapters translate incompatible adaptees cleanly.' },
   { id: 'T-06', cat: 'Adapter (Habiba)', text: 'Missing phone/email fails gracefully per recipient without aborting a multi-user broadcast.' },
-  { id: 'T-07', cat: 'Template (Rowaida)', text: 'ReportTemplateTest passes: Impact, Donation Summary, and Volunteer Activity reports run through final generate().' },
+  { id: 'T-07', cat: 'Template (Rowaida)', text: 'ReportTemplateTest covers Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery through final generate().' },
   { id: 'T-08', cat: 'Template (Rowaida)', text: 'ImpactReportView exports valid .txt and .csv files using DatePicker inputs.' },
   { id: 'T-09', cat: 'Facade (Somaya)', text: 'DonationFacadeTest passes: one-click Donate+Pay+Receipt succeeds; >100,000 declined payment issues NO receipt.' },
   { id: 'T-10', cat: 'Facade (Somaya)', text: 'Cancelling a Posted FoodDonation via Facade cascades to PickupTask=CANCELLED (zero orphan tasks).' },
