@@ -220,7 +220,7 @@ public class HomeView implements View {
                             () -> new VolunteerAssignmentView(new VolunteerController(), new PickupController(),
                                     new EventController(authController), commandInvoker))));
             coreGrid.add(moduleTile("B", UITheme.SUCCESS_SOFT, UITheme.SUCCESS, "Manage beneficiaries", false,
-                    () -> new ManageBeneficiariesView(beneficiaries)));
+                    () -> new ManageBeneficiariesView(beneficiaries, commandInvoker)));
             coreGrid.add(moduleTile("I", new Color(0xED, 0xE9, 0xFE), new Color(0x5B, 0x21, 0xB6), "Impact reports", false,
                     () -> new ImpactReportView(new ReportController(authController))));
             coreGrid.add(moduleTile("C", UITheme.INFO_SOFT, UITheme.INFO, "Broadcasts", false,

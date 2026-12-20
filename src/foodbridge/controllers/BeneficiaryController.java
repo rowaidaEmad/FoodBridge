@@ -14,11 +14,14 @@ import foodbridge.repositories.*;
 import foodbridge.models.enums.AdminPermission;
 import foodbridge.patterns.proxy.AccessGuard;
 import foodbridge.services.AdminService;
+import foodbridge.services.CommunicationService;
+import foodbridge.patterns.adapter.NotificationChannel;
 
 /** Beneficiary MVC workflows. All public operations check the live login session. */
 public class BeneficiaryController {
     private final AuthController auth;
     private final AccessGuard guard;
+    private final CommunicationService communication = new CommunicationService();
     private final DonationRequestRepository requestRepository;
     private final DistributionRepository distributionRepository;
     private final UserRepository users;
@@ -74,12 +77,42 @@ public class BeneficiaryController {
     }
     public List<DonationRequest> listMyRequests() { return listRequests(getProfile().getId()); }
     public List<DonationRequest> listAllRequests() { requireAdmin(); return requestRepository.findAll(); }
-    public void updateRequestStatus(int requestId,String status) {
+    /** Returns whether the notification succeeded. A failed write throws before notifying. */
+    public boolean updateRequestStatus(int requestId,String status) {
         requireAdmin();
         if(!"APPROVED".equals(status) && !"REJECTED".equals(status)) throw new IllegalArgumentException("Choose APPROVED or REJECTED.");
-        if(!requestRepository.decidePending(requestId,status))
+        DonationRequest request = requestRepository.findById(requestId);
+        if(request == null || !requestRepository.decidePending(requestId,status))
             throw new IllegalArgumentException("Request was already decided or no longer exists. Refresh the list.");
+        return notifyRequest(request, status);
     }
+
+    public boolean undoRequestDecision(int requestId, String decision) {
+        requireAdmin();
+        DonationRequest request = requestRepository.findById(requestId);
+        if (request == null || !("APPROVED".equals(decision) || "REJECTED".equals(decision))
+                || !requestRepository.revertToPending(requestId, decision)) {
+            throw new IllegalStateException("This decision is no longer current. Refresh the request list.");
+        }
+        return notifyRequest(request, "PENDING");
+    }
+
+    private boolean notifyRequest(DonationRequest request, String status) {
+        return notifyBeneficiary(request.getBeneficiary().getId(), "Request #" + request.getId(),
+                "Your request for " + request.getCategory().getName() + " is now " + status + ".");
+    }
+
+    private boolean notifyBeneficiary(int recipient, String subject, String body) {
+        // The decision or delivery has already been saved. Never retry the write for a failed alert.
+        try {
+            return communication.notifyUser(recipient, subject, body, NotificationChannel.IN_APP).isSent();
+        } catch (RuntimeException failure) {
+            System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,
+                    "Could not send beneficiary notification", failure);
+            return false;
+        }
+    }
+
     public List<Distribution> listDistributions(int beneficiaryId) {
         requireOwnerOrAdmin(beneficiaryId); return distributionRepository.findByBeneficiary(beneficiaryId);
     }
@@ -93,7 +126,7 @@ public class BeneficiaryController {
     public List<FoodCategory> listCategories() { requireModuleUser(); return categories.findAll(); }
     public List<Unit> listUnits() { requireModuleUser(); return units.findAll(); }
     public List<FoodDonation> listFoodDonations() { requireAdmin(); return donations.findFoodDonations(); }
-    public void recordDistribution(int beneficiaryId,int donationId,Integer volunteerId,LocalDate date,BigDecimal quantity) {
+    public boolean recordDistribution(int beneficiaryId,int donationId,Integer volunteerId,LocalDate date,BigDecimal quantity) {
         requireAdmin();
         if(date==null || date.isAfter(LocalDate.now())) throw new IllegalArgumentException("Delivery date must be today or earlier.");
         Beneficiary recipient=beneficiary(beneficiaryId);
@@ -108,6 +141,8 @@ public class BeneficiaryController {
             volunteer=(Volunteer)candidate;
         }
         distributionRepository.add(new Distribution(food,recipient,volunteer,date,quantity));
+        return notifyBeneficiary(beneficiaryId, "Distribution recorded",
+                "A delivery from donation #" + donationId + " was recorded for you on " + date + ".");
     }
     private Beneficiary beneficiary(int id) {
         User user=users.findById(id);

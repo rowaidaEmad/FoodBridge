@@ -17,6 +17,8 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
 import foodbridge.controllers.BeneficiaryController;
+import foodbridge.patterns.command.CommandInvoker;
+import foodbridge.patterns.command.DecideRequestCommand;
 import foodbridge.models.donations.FoodDonation;
 import foodbridge.models.operations.DonationRequest;
 import foodbridge.models.users.Beneficiary;
@@ -28,6 +30,7 @@ import foodbridge.views.UITheme;
 /** Admin beneficiary management: households, request decisions, and manual delivery records. */
 public class ManageBeneficiariesView extends ModuleView {
     private final BeneficiaryController controller;
+    private final CommandInvoker invoker;
     private final DefaultTableModel beneficiaries = tableModel("ID", "Name", "Email", "Household size", "Needs", "Active");
     private final DefaultTableModel requests = tableModel("ID", "Beneficiary", "Date", "Category", "Quantity", "Unit", "Status");
     private final JTable requestTable = table(requests);
@@ -40,9 +43,10 @@ public class ManageBeneficiariesView extends ModuleView {
     private record Data(List<Beneficiary> beneficiaries, List<DonationRequest> requests,
             List<FoodDonation> donations, List<Volunteer> volunteers) { }
 
-    public ManageBeneficiariesView(BeneficiaryController controller) {
+    public ManageBeneficiariesView(BeneficiaryController controller, CommandInvoker invoker) {
         super("FoodBridge - Manage beneficiaries", 1080, 660);
         this.controller = controller;
+        this.invoker = invoker;
         recipient.setRenderer(new UserRenderer());
         volunteer.setRenderer(new UserRenderer());
 
@@ -117,10 +121,11 @@ public class ManageBeneficiariesView extends ModuleView {
             throw new IllegalArgumentException("Only pending requests can be approved or rejected.");
         }
         task(() -> {
-            controller.updateRequestStatus(id, status);
-            return true;
-        }, saved -> {
-            message("Request " + status.toLowerCase() + ".");
+            DecideRequestCommand command = new DecideRequestCommand(controller, id, status);
+            invoker.execute(command);
+            return command.wasNotified();
+        }, notified -> {
+            message("Request " + status.toLowerCase() + "." + notificationNote(notified));
             refresh();
         });
     }
@@ -135,14 +140,16 @@ public class ManageBeneficiariesView extends ModuleView {
         }
         LocalDate delivered = LocalDate.parse(date.getText().trim());
         BigDecimal amount = new BigDecimal(quantity.getText().trim());
-        task(() -> {
-            controller.recordDistribution(b.getId(), food.getId(), v == null ? null : v.getId(), delivered, amount);
-            return true;
-        }, saved -> {
+        task(() -> controller.recordDistribution(b.getId(), food.getId(), v == null ? null : v.getId(),
+                delivered, amount), notified -> {
             quantity.setText("");
-            message("Distribution recorded.");
+            message("Distribution recorded." + notificationNote(notified));
             refresh();
         });
+    }
+
+    private static String notificationNote(boolean notified) {
+        return notified ? "" : " The beneficiary notification could not be sent.";
     }
 
     private static class UserRenderer extends DefaultListCellRenderer {
