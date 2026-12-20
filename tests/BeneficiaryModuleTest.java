@@ -43,6 +43,11 @@ public class BeneficiaryModuleTest {
         Admin admin=new Admin(); admin.setName("Admin"); admin.changeEmail("admin@example.test"); adminSession.register(admin,PASSWORD);
         beneficiarySession.login(b1.getEmail(),PASSWORD); adminSession.login(admin.getEmail(),PASSWORD);
         BeneficiaryController self=new BeneficiaryController(beneficiarySession),management=new BeneficiaryController(adminSession);
+        AdminRepository permissions = new AdminRepository();
+        permissions.removePermission(admin.getId(), "MANAGE_BENEFICIARIES");
+        rejects(SecurityException.class, management::listAllRequests, "Admin needs beneficiary permission");
+        rejects(SecurityException.class, () -> management.listRequests(b1.getId()), "Owner route checks admin permission");
+        permissions.addPermission(admin.getId(), "MANAGE_BENEFICIARIES");
         check(self.getProfile().getId()==b1.getId(),"Profile uses logged-in beneficiary");
         check(management.listBeneficiaries().size()==2,"Admin can list beneficiaries");
         rejects(SecurityException.class,() -> self.listRequests(b2.getId()),"Beneficiaries cannot read another user's requests");

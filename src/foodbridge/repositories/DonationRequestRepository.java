@@ -45,6 +45,30 @@ public class DonationRequestRepository implements Repository<DonationRequest> {
             p.setString(1,status); p.setInt(2,id); return p.executeUpdate()==1;
         } catch(SQLException e) { throw failure("update request status",e); }
     }
+    /** Checking the owner and status in the update prevents races with admin decisions. */
+    public boolean cancelPending(int id, int ownerId) {
+        String sql = "UPDATE donation_requests SET status='CANCELLED' WHERE id=? AND beneficiary_id=? AND status='PENDING'";
+        try (Connection c = db.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setInt(1, id);
+            p.setInt(2, ownerId);
+            return p.executeUpdate() == 1;
+        } catch (SQLException e) { throw failure("cancel request", e); }
+    }
+
+    public boolean revertToPending(int id) {
+        return revertToPending(id, null);
+    }
+
+    public boolean revertToPending(int id, String expectedDecision) {
+        String sql = "UPDATE donation_requests SET status='PENDING' WHERE id=? AND status IN ('APPROVED','REJECTED')"
+                + (expectedDecision == null ? "" : " AND status=?");
+        try (Connection c = db.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setInt(1, id);
+            if (expectedDecision != null) p.setString(2, expectedDecision);
+            return p.executeUpdate() == 1;
+        } catch (SQLException e) { throw failure("undo request decision", e); }
+    }
+
     @Override public void update(DonationRequest item) {
         try(Connection c=db.getConnection(); PreparedStatement p=c.prepareStatement("UPDATE donation_requests SET beneficiary_id=?,category_id=?,quantity=?,unit_id=?,request_date=?,status=? WHERE id=?")) {
             bind(p,item); p.setInt(7,item.getId());

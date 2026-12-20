@@ -11,10 +11,14 @@ import foodbridge.models.operations.Distribution;
 import foodbridge.models.operations.DonationRequest;
 import foodbridge.models.users.*;
 import foodbridge.repositories.*;
+import foodbridge.models.enums.AdminPermission;
+import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.services.AdminService;
 
 /** Beneficiary MVC workflows. All public operations check the live login session. */
 public class BeneficiaryController {
     private final AuthController auth;
+    private final AccessGuard guard;
     private final DonationRequestRepository requestRepository;
     private final DistributionRepository distributionRepository;
     private final UserRepository users;
@@ -31,6 +35,7 @@ public class BeneficiaryController {
     public BeneficiaryController(AuthController auth, DonationRequestRepository requests,
             DistributionRepository distributions, UserRepository users, FoodCategoryRepository categories,
             UnitRepository units, DonationRepository donations) {
+        this.guard = new AccessGuard(auth, new AdminService());
         this.auth=Objects.requireNonNull(auth); this.requestRepository=Objects.requireNonNull(requests);
         this.distributionRepository=Objects.requireNonNull(distributions); this.users=Objects.requireNonNull(users);
         this.categories=Objects.requireNonNull(categories); this.units=Objects.requireNonNull(units);
@@ -58,6 +63,12 @@ public class BeneficiaryController {
         DonationRequest item=new DonationRequest(owner,category,request.getQuantity(),unit);
         requestRepository.add(item); request.setId(item.getId());
     }
+    public void cancelOwnRequest(int requestId) {
+        if (!requestRepository.cancelPending(requestId, getProfile().getId())) {
+            throw new IllegalArgumentException("Only your own pending requests can be cancelled. Refresh the list.");
+        }
+    }
+
     public List<DonationRequest> listRequests(int beneficiaryId) {
         requireOwnerOrAdmin(beneficiaryId); return requestRepository.findByBeneficiary(beneficiaryId);
     }
@@ -109,15 +120,17 @@ public class BeneficiaryController {
         return user;
     }
     private void requireAdmin() {
-        if(!(requireUser() instanceof Admin)) throw new SecurityException("Only admins can perform this action.");
+        guard.requireAdminPermission(AdminPermission.MANAGE_BENEFICIARIES);
     }
     private void requireModuleUser() {
         User user=requireUser();
-        if(!(user instanceof Beneficiary) && !(user instanceof Admin)) throw new SecurityException("Access is restricted to beneficiaries and admins.");
+        if (user instanceof Admin) requireAdmin();
+        else if (!(user instanceof Beneficiary)) throw new SecurityException("Access is restricted to beneficiaries and admins.");
     }
     private void requireOwnerOrAdmin(int id) {
         User user=requireUser();
-        if(!(user instanceof Admin) && (!(user instanceof Beneficiary) || user.getId()!=id))
+        if (user instanceof Admin) requireAdmin();
+        else if (!(user instanceof Beneficiary) || user.getId()!=id)
             throw new SecurityException("You can only view your own beneficiary records.");
     }
 }
