@@ -14,6 +14,11 @@ import foodbridge.services.CommunicationService;
  * A user's notifications, plus admin broadcasts through CommunicationService (Email / SMS / In-App / Social).
  */
 public class NotificationController {
+    /** Use as role (every role) or as channel (IN_APP, EMAIL and SMS together). */
+    public static final String ALL = "ALL";
+    private static final List<String> ROLES = List.of("DONOR", "VOLUNTEER", "BENEFICIARY");
+    private static final List<String> PERSONAL_CHANNELS = List.of("IN_APP", "EMAIL", "SMS");
+
     private NotificationRepository notificationRepository;
     private CommunicationService communicationService;
     private EventRepository eventRepository;
@@ -46,19 +51,36 @@ public class NotificationController {
         return notificationRepository.countUnread(userId);
     }
 
-    /** role: DONOR, VOLUNTEER or BENEFICIARY. Returns how many were sent. */
+    /**
+     * role: DONOR, VOLUNTEER, BENEFICIARY or ALL; channel: a channel name or ALL (IN_APP + EMAIL + SMS).
+     * Returns how many messages were sent (one person on three channels counts three).
+     */
     public int broadcast(String role, String subject, String body, String channel) {
-        return communicationService.broadcastByRole(role, subject, body, channel);
+        int sent = 0;
+        for (String r : isAll(role) ? ROLES : List.of(role)) {
+            for (String c : channels(channel)) {
+                sent += communicationService.broadcastByRole(r, subject, body, c);
+            }
+        }
+        return sent;
     }
 
     /** Standard reminder to the event's registered volunteers. Returns how many were sent. */
     public int sendEventReminder(int eventId, String channel) {
-        return communicationService.sendEventReminder(eventId, channel);
+        int sent = 0;
+        for (String c : channels(channel)) {
+            sent += communicationService.sendEventReminder(eventId, c);
+        }
+        return sent;
     }
 
     /** Custom message to the event's registered volunteers. Returns how many were sent. */
     public int notifyEventVolunteers(int eventId, String subject, String body, String channel) {
-        return communicationService.notifyEventVolunteers(eventId, subject, body, channel);
+        int sent = 0;
+        for (String c : channels(channel)) {
+            sent += communicationService.notifyEventVolunteers(eventId, subject, body, c);
+        }
+        return sent;
     }
 
     public DeliveryReceipt postToSocial(int adminId, String subject, String body) {
@@ -71,6 +93,14 @@ public class NotificationController {
 
     public Set<String> availableChannels() {
         return communicationService.availableChannels();
+    }
+
+    private static boolean isAll(String value) {
+        return value != null && ALL.equalsIgnoreCase(value.trim());
+    }
+
+    private static List<String> channels(String channel) {
+        return isAll(channel) ? PERSONAL_CHANNELS : List.of(channel);
     }
 
     /** Events for the broadcast screen's event list. */

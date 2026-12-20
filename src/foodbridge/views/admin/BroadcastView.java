@@ -26,6 +26,7 @@ import foodbridge.views.UITheme;
 public class BroadcastView extends ModuleView {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    private static final String ALL_USERS = "All Users";
     private static final String ALL_DONORS = "All Donors";
     private static final String ALL_VOLUNTEERS = "All Volunteers";
     private static final String ALL_BENEFICIARIES = "All Beneficiaries";
@@ -36,8 +37,9 @@ public class BroadcastView extends ModuleView {
     private final int adminId;
     private final NotificationController controller;
     private final JComboBox<String> target = new JComboBox<>(
-            new String[] { ALL_DONORS, ALL_VOLUNTEERS, ALL_BENEFICIARIES, SPECIFIC_EVENT, SOCIAL_PUBLIC });
-    private final JComboBox<String> channel = new JComboBox<>(new String[] { "IN_APP", "EMAIL", "SMS", SOCIAL });
+            new String[] { ALL_USERS, ALL_DONORS, ALL_VOLUNTEERS, ALL_BENEFICIARIES, SPECIFIC_EVENT, SOCIAL_PUBLIC });
+    private final JComboBox<String> channel = new JComboBox<>(
+            new String[] { NotificationController.ALL, "IN_APP", "EMAIL", "SMS", SOCIAL });
     private final JComboBox<Event> event = new JComboBox<>();
     private final JTextField subject = new JTextField();
     private final JTextArea body = new JTextArea(4, 40);
@@ -93,7 +95,7 @@ public class BroadcastView extends ModuleView {
         if (social) {
             channel.setSelectedItem(SOCIAL);
         } else if (SOCIAL.equals(channel.getSelectedItem())) {
-            channel.setSelectedItem("IN_APP");
+            channel.setSelectedItem(NotificationController.ALL);
         }
         channel.setEnabled(!social);
     }
@@ -113,7 +115,8 @@ public class BroadcastView extends ModuleView {
             }
             // Blank subject and message send the standard reminder.
             task(() -> controller.notifyEventVolunteers(selected.getId(), title, text, via),
-                    sent -> done("Sent to " + sent + " volunteer(s) of " + selected.getTitle() + "."));
+                    sent -> done("Sent " + sent + " message(s) to the volunteers of " + selected.getTitle()
+                            + " by " + channelText(via) + "."));
             return;
         }
         if (text.isEmpty()) {
@@ -124,12 +127,18 @@ public class BroadcastView extends ModuleView {
             return;
         }
         String role = switch (chosen) {
+            case ALL_USERS -> NotificationController.ALL;
             case ALL_DONORS -> "DONOR";
             case ALL_VOLUNTEERS -> "VOLUNTEER";
             default -> "BENEFICIARY";
         };
         task(() -> controller.broadcast(role, title, text, via),
-                sent -> done("Sent to " + sent + " " + chosen.substring(4).toLowerCase() + " by " + via + "."));
+                sent -> done("Sent " + sent + " message(s) to " + chosen.substring(4).toLowerCase()
+                        + " by " + channelText(via) + "."));
+    }
+
+    private static String channelText(String via) {
+        return NotificationController.ALL.equals(via) ? "In-App, Email and SMS" : via;
     }
 
     private void posted(DeliveryReceipt receipt) {
