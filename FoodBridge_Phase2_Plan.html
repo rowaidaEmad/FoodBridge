@@ -1063,8 +1063,8 @@ tbody tr:hover { background: var(--surface-alt); }
               <tr>
                 <td><strong>Beneficiary &amp; Reporting</strong><br><span class="member-badge m-rowaida">Rowaida</span></td>
                 <td><code>Beneficiary</code>, <code>DonationRequest</code>, <code>Distribution</code>, <code>ImpactReport</code>, <code>BeneficiaryController</code>, <code>ReportController</code>, 3 beneficiary views, <code>ManageBeneficiariesView</code>, <code>ImpactReportView</code>, full test runner.</td>
-                <td>Request approval doesn't notify beneficiary or link to distribution; <code>ImpactReport</code> shows <code>Meals: N/A</code> and only supports 1 report type; raw date text inputs; no export; beneficiaries can't cancel pending requests.</td>
-                <td><strong>Template Method</strong> with five reports (Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery), DatePicker and TXT/CSV export. Separate beneficiary tasks cover notifications, undo support and cancellation.</td>
+                <td>Phase 1 supported manual deliveries and a single impact report. Requests had no cancellation, decision alerts or distribution prefill.</td>
+                <td><strong>Rowaida</strong> implemented five Template Method reports, owner cancellation, audited decisions and undo, in-app updates, filtering and approved request prefill.</td>
               </tr>
               <tr>
                 <td><strong>Volunteer Management</strong><br><span class="member-badge m-lotfy">Lotfy</span></td>
@@ -1105,7 +1105,7 @@ tbody tr:hover { background: var(--surface-alt); }
             <li><strong>Key Module Dependencies:</strong>
               <ul>
                 <li>Somaya's <code>DonationWorkflowFacade</code> depends on Lotfy's <code>PickupTaskService.cancelTaskForDonation()</code> &amp; Habiba's <code>CommunicationService</code>.</li>
-                <li>Rowaida uses <code>AccessGuard</code> for VIEW_REPORTS and reads DistributionRepository, DonationRequestRepository and NotificationRepository. The reports require no new tables.</li>
+                <li>Rowaida uses <code>AccessGuard</code> for VIEW_REPORTS and MANAGE_BENEFICIARIES, the shared CommandInvoker for decision history and CommunicationService for in-app updates.</li>
                 <li>Nader's <code>Command</code>s &amp; <code>AdminDashboardView</code> integrate screens/services from all 4 teammates.</li>
               </ul>
             </li>
@@ -1502,7 +1502,7 @@ tbody tr:hover { background: var(--surface-alt); }
             <li><strong>Nader (<code>N-01</code>):</strong> Publish <code>database/phase2_migration.sql</code>, <code>AdminPermission</code> constants, and <code>Command</code> interface.</li>
             <li><strong>Habiba (<code>H-02</code> contract):</strong> Freeze <code>CommunicationService</code> &amp; <code>NotificationChannel</code> signatures so teammates can call them.</li>
             <li><strong>Lotfy (<code>L-01</code> contract):</strong> Freeze <code>PickupTaskService.cancelTaskForDonation(int)</code> for Somaya.</li>
-            <li><strong>Rowaida (<code>R-03</code> contract):</strong> Freeze <code>DonationRequestRepository.revertToPending(int)</code> for Nader's Command undo.</li>
+            <li><strong>Rowaida (R-03)</strong> The shared command history uses <code>DecideRequestCommand</code> and a guarded return to PENDING.</li>
             <li><strong>Team Sync:</strong> Sign off on shared interfaces &amp; branch naming before opening feature PRs.</li>
           </ul>
         </div>
@@ -1524,7 +1524,7 @@ tbody tr:hover { background: var(--surface-alt); }
             <li><strong>Nader:</strong> <code>AdminDashboardView</code> + multi-admin permissions (<code>N-05</code>), Event capacity/tickets/reminders (<code>N-04</code>), Lookup proxy wiring (<code>N-06</code>).</li>
             <li><strong>Habiba:</strong> Observer-Adapter bridge (<code>H-03</code>), <code>BroadcastView</code> &amp; <code>NotificationsView</code> (<code>H-04</code>).</li>
             <li><strong>Lotfy:</strong> Admin pickup oversight (<code>L-03</code>), SwingWorker EDT migration (<code>L-04</code>).</li>
-            <li><strong>Rowaida:</strong> Multi-report <code>ImpactReportView</code> (<code>R-02</code>), request-approval notifications (<code>R-03</code>), cancel pending (<code>R-04</code>).</li>
+            <li><strong>Rowaida</strong> Report selection and export (R-02), in-app notifications and distribution prefill (R-03), cancellation, request filters and delivery dates (R-04).</li>
             <li><strong>Somaya:</strong> Admin <code>ManageDonationsView</code> (<code>S-03</code>), donor one-click flow &amp; EDT/combo fixes (<code>S-04</code>).</li>
           </ul>
         </div>
@@ -1613,6 +1613,8 @@ void reassignTask(int taskId, int newVolunteerId);</pre>
             <strong>4. Command Undo Hooks (Rowaida &amp; Somaya &rarr; Nader)</strong>
 <pre class="code-block">// DonationRequestRepository (Rowaida):
 boolean revertToPending(int requestId);
+boolean revertToPending(int requestId, String expectedDecision);
+boolean cancelPending(int requestId, int ownerId);
 // DonationRepository / Facade (Somaya):
 boolean restoreCancelledDonation(int donationId);
 // EventRepository (Nader):
@@ -1963,8 +1965,8 @@ const MEMBERS = [
     mainResponsibilities: [
       'Implement five Template Method reports covering Beneficiary Impact, Request Status, Food Demand, Distribution Activity and Notification Delivery.',
       'Check VIEW_REPORTS through AccessGuard, preserve the legacy ImpactReport methods and provide date pickers, dynamic tables and TXT/CSV export.',
-      'Connect DonationRequest approval/rejection and Distribution recording to Habiba’s CommunicationService so beneficiaries receive instant notifications.',
-      'Add DonationRequestRepository.revertToPending() for Nader’s Command undo, allow beneficiaries to cancel their own PENDING requests, and expand Beneficiary tests.'
+      'Use MANAGE_BENEFICIARIES for admin actions. Route decisions and reversals through the session CommandInvoker and notify the recipient in-app after decisions, undo and saved deliveries.',
+      'Let owners cancel pending requests, filter by status and prefill an approved delivery with the matching category and unit. Test these flows with isolated PostgreSQL and Swing.'
     ],
     existingFiles: [
       'src/foodbridge/models/operations/DonationRequest.java',
@@ -1980,6 +1982,7 @@ const MEMBERS = [
       'tests/BeneficiaryModuleTest.java'
     ],
     newFiles: [
+      'src/foodbridge/patterns/command/DecideRequestCommand.java',
       'src/foodbridge/models/operations/GeneratedReport.java',
       'src/foodbridge/patterns/template/AbstractReportGenerator.java',
       'src/foodbridge/patterns/template/BeneficiaryImpactReportGenerator.java',
@@ -1995,17 +1998,17 @@ const MEMBERS = [
       'Use DistributionRepository, DonationRequestRepository and NotificationRepository. Phase 2 communication fields provide channel and delivery status.'
     ],
     recommendedOrder: [
-      '1. R-03 (DB hook first): Add revertToPending(int) in DonationRequestRepository so Nader’s DecideRequestCommand can undo cleanly.',
+      '1. R-03: Guard state changes by owner and current status. Share the admin undo history.',
       '2. R-01: Implement the shared algorithm, the optional footer and five concrete reports.',
       '3. R-02: Refactor ReportController & upgrade ImpactReportView (report type dropdown, DatePicker, metrics summary, .txt/.csv export).',
-      '4. R-03 (Notifications & Fulfillment): Wire CommunicationService on request approval/rejection and delivery recording; add "Fulfill Approved Request" helper.',
+      '4. R-03: Use CommunicationService for IN_APP messages. Prefill an approved delivery for admin review.',
       '5. R-04 & R-05: Allow beneficiary to cancel own PENDING request, polish validation, and run BeneficiaryModuleTest + ReportTemplateTest.'
     ],
     acceptanceCriteria: [
       'The final generate(start, end) method validates dates, fetches records, calculates statistics, builds the summary and rows, calls getFooter() and returns a GeneratedReport.',
       'All five concrete generators produce accurate metrics from live PostgreSQL data without duplicating validation or export code.',
       'ImpactReportView lets admins pick any of the five report types using DatePicker and export formatted output to disk.',
-      'Approving/rejecting a DonationRequest or recording a Distribution notifies the beneficiary.',
+      'Approval, rejection, undo and delivery send in-app updates. Prefill does not write a delivery until the admin confirms.',
       'All existing BeneficiaryModuleTest assertions remain 100% green.'
     ],
     testScenarios: [
@@ -2013,13 +2016,13 @@ const MEMBERS = [
       'Impact counts households once and groups volunteer deliveries by ID.',
       'Request Status measures current outcomes. Food Demand sums quantities by category and unit.',
       'Distribution Activity counts deliveries by date. Notification Delivery counts sends and failures by channel independently of read status.',
-      'Beneficiary can cancel own PENDING request, but cannot cancel an APPROVED/REJECTED request or another beneficiary’s request.'
+      'Check owner-only cancellation, filter by status, undo from the audit screen and confirm delivery prefill. Verify permission denial and recipient-specific alerts.'
     ],
     deliverables: [
       'patterns/template package (one superclass and five generators) plus the GeneratedReport model',
       'Refactored ReportController & upgraded ImpactReportView with export',
-      'Updated BeneficiaryController, DonationRequestRepository & ManageBeneficiariesView',
-      'tests/ReportTemplateTest.java + updated BeneficiaryModuleTest.java'
+      'BeneficiaryController, DonationRequestRepository, DonationRequest, DecideRequestCommand, HomeView and both request screens',
+      'ReportTemplateTest, BeneficiaryModuleTest and BeneficiaryGuiSmokeTest'
     ],
     oralTopics: [
       'Why is generate() declared final in AbstractReportGenerator? (Prevents subclasses from breaking the invariant algorithm skeleton — Hollywood Principle: "Don’t call us, we’ll call you").',
@@ -2761,28 +2764,28 @@ const TASKS = [
   {
     id: 'R-03', member: 'Rowaida', module: 'Beneficiary & Reports', type: 'Non-Pattern', pattern: null,
     priority: 'High', complexity: 'Medium', points: 5, blocker: true,
-    title: 'Wire Request Approval Notifications, Undo Hook & Fulfillment Helper',
-    summary: 'Add DonationRequestRepository.revertToPending(int) for Nader’s DecideRequestCommand undo, send beneficiary notifications via Habiba’s CommunicationService on request decision & distribution recording, and add a "Fulfill Approved Request" quick-fill flow.',
+    title: 'Audited request decisions, in-app notifications and distribution prefill',
+    summary: 'Use MANAGE_BENEFICIARIES and the shared CommandInvoker for approval, rejection and undo. Send IN_APP alerts and let admins review an approved request before saving a delivery.',
     deps: ['H-02'],
-    files: ['src/foodbridge/repositories/DonationRequestRepository.java', 'src/foodbridge/controllers/BeneficiaryController.java', 'src/foodbridge/views/admin/ManageBeneficiariesView.java'],
+    files: ['src/foodbridge/repositories/DonationRequestRepository.java', 'src/foodbridge/controllers/BeneficiaryController.java', 'src/foodbridge/patterns/command/DecideRequestCommand.java', 'src/foodbridge/views/HomeView.java', 'src/foodbridge/views/admin/ManageBeneficiariesView.java'],
     steps: [
-      'Implement revertToPending(int requestId) in DonationRequestRepository (first sub-task to unblock Nader’s N-03!).',
-      'Notify beneficiary via CommunicationService when updateRequestStatus() approves/rejects a request and when recordDistribution() records a delivery.',
-      'In ManageBeneficiariesView, add a "Pre-fill Distribution from Approved Request" button to streamline admin fulfillment.'
+      'Use DecideRequestCommand to apply and undo decisions. Recheck permission and expected status before restoring PENDING.',
+      'Notify the owner after approval, rejection, undo and delivery. Keep the recorded change if the notification fails.',
+      'Fulfill approved request locks the recipient, copies the quantity and lists donations with matching category and unit. Only Record distribution saves the delivery.'
     ],
-    acceptance: 'Beneficiaries receive notifications on request approval/rejection and delivery; DecideRequestCommand can revert decisions cleanly.'
+    acceptance: 'Audit log & Undo can reverse the latest decision in the same session. The recipient receives in-app updates. Distribution remains a separate record.'
   },
   {
     id: 'R-04', member: 'Rowaida', module: 'Beneficiary & Reports', type: 'Non-Pattern', pattern: null,
     priority: 'Medium', complexity: 'Low', points: 4, blocker: false,
     title: 'Beneficiary Request Cancellation & Validation Polish',
-    summary: 'Allow beneficiaries to cancel their own PENDING requests in DonationRequestView (with ownership & status checks), add status filter on admin Requests tab, and use DatePicker on Record Distribution tab.',
+    summary: 'Retain cancelled requests in history. Only the owner can cancel while PENDING. Provide an admin status filter and DatePicker for deliveries.',
     deps: ['R-03'],
-    files: ['src/foodbridge/controllers/BeneficiaryController.java', 'src/foodbridge/repositories/DonationRequestRepository.java', 'src/foodbridge/views/beneficiary/DonationRequestView.java', 'src/foodbridge/views/admin/ManageBeneficiariesView.java'],
+    files: ['src/foodbridge/models/operations/DonationRequest.java', 'src/foodbridge/controllers/BeneficiaryController.java', 'src/foodbridge/repositories/DonationRequestRepository.java', 'src/foodbridge/views/beneficiary/DonationRequestView.java', 'src/foodbridge/views/admin/ManageBeneficiariesView.java'],
     steps: [
       'Add cancelOwnRequest(int requestId) verifying logged-in beneficiary owns the request and status is still PENDING.',
-      'Add "Cancel Selected Request" button in DonationRequestView.',
-      'Replace raw delivery date text field in ManageBeneficiariesView with DatePicker and add status filter (ALL/PENDING/APPROVED/REJECTED).'
+      'Confirm Cancel selected request, then check ownership and pending status in the update and retain the CANCELLED row.',
+      'Use DatePicker for delivery dates and filter by ALL, PENDING, APPROVED, REJECTED or CANCELLED.'
     ],
     acceptance: 'Beneficiaries can cancel only their own PENDING requests; admin request & delivery screens validate dates cleanly.'
   },
@@ -2796,7 +2799,7 @@ const TASKS = [
     steps: [
       'Test all five generators against isolated PostgreSQL fixtures and switch reports in Swing.',
       'Verify shared validateDates() throws IllegalArgumentException across all five subclasses.',
-      'Add tests for cancelOwnRequest() and beneficiary notification creation on approval.'
+      'Verify owner-only cancellation, decision and undo notifications, prefill, permission checks, delivery recording and the five report selections.'
     ],
     acceptance: 'ReportTemplateTest and run-beneficiary-tests.py pass with zero regressions.'
   },
