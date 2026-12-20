@@ -6,19 +6,21 @@ import foodbridge.models.lookups.EventType;
 import foodbridge.models.operations.Event;
 import foodbridge.models.operations.EventRegistration;
 import foodbridge.patterns.observer.EventObserver;
+import foodbridge.patterns.proxy.EventOperations;
+import foodbridge.patterns.proxy.EventServiceProxy;
 import foodbridge.repositories.EventTypeRepository;
+import foodbridge.services.AdminService;
 import foodbridge.services.EventService;
 
-/**
- * Events and volunteer registration (uses EventService).
- */
+ // Events and volunteer registration (always protected by EventServiceProxy).
+
 public class EventController {
-    private final EventService eventService;
+    private final EventOperations eventService;
     private final EventTypeRepository eventTypeRepository;
 
-    public EventController() {
-        eventService = new EventService();
-        eventTypeRepository = new EventTypeRepository();
+    public EventController(AuthController authController) {
+        this.eventService = new EventServiceProxy(new EventService(), authController, new AdminService());
+        this.eventTypeRepository = new EventTypeRepository();
     }
 
     public long createEvent(Event event) {

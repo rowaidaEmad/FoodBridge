@@ -10,6 +10,7 @@ import java.util.Set;
  * Permissions are stored in admin_permissions and loaded by AdminRepository (ported from FoodBridgeColdStart).
  */
 public class Admin extends User {
+    //TODO: store these permissions to pg
     private Set<String> permissions;
 
     public Admin() {
@@ -20,6 +21,7 @@ public class Admin extends User {
         return permissions.contains(normalize(p));
     }
 
+    //normalize then add the permission
     public void addPermission(String p) {
         permissions.add(normalize(p));
     }

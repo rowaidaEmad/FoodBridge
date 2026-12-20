@@ -1,0 +1,38 @@
+package foodbridge.patterns.proxy;
+
+import java.util.List;
+
+import foodbridge.models.operations.Event;
+import foodbridge.models.operations.EventRegistration;
+import foodbridge.patterns.observer.EventObserver;
+
+// Proxy pattern - Subject
+// the interace which the realService and the proxy implement
+
+public interface EventOperations {
+    long create(Event value);
+
+    Event findById(long id);
+
+    List<Event> list();
+
+    void announceChange(Event e, String msg);
+
+    boolean update(Event event);
+
+    void updateEvent(int id, Event data);
+
+    boolean cancelEvent(long eventId);
+
+    void registerVolunteer(int eventId, int volunteerId);
+
+    List<EventRegistration> listRegistrationsForEvent(int eventId);
+
+    List<EventRegistration> listVolunteerRegistrations(int volunteerId);
+
+    void markAttendance(int registrationId, String status, double hours);
+
+    void subscribe(long eventId, EventObserver observer);
+
+    void unsubscribe(long eventId, EventObserver observer);
+}

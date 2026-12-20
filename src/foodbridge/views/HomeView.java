@@ -70,7 +70,7 @@ public class HomeView implements View {
         JPanel navigation = new JPanel(new GridLayout(0, 1, 8, 8));
         if (user instanceof Volunteer) {
             navigation.add(dialogButton("Volunteer panel", () -> new VolunteerPanelView(user.getId(),
-                    new VolunteerController(), new PickupController(), new EventController(),
+                    new VolunteerController(), new PickupController(), new EventController(authController),
                     new NotificationController()).show()));
         }
         if (user instanceof Donor || user instanceof Volunteer) {
@@ -87,11 +87,11 @@ public class HomeView implements View {
         }
         if (user instanceof Admin admin) {
             BeneficiaryController beneficiaries = new BeneficiaryController(authController);
-            LookupController lookups = new LookupController();
-            navigation.add(moduleButton("Manage users", () -> new ManageUsersView(new UserController(), user.getId())));
-            navigation.add(moduleButton("Manage events", () -> new ManageEventsView(new EventController())));
+            LookupController lookups = new LookupController(authController);
+            navigation.add(moduleButton("Manage users", () -> new ManageUsersView(new UserController(authController), user.getId())));
+            navigation.add(moduleButton("Manage events", () -> new ManageEventsView(new EventController(authController))));
             navigation.add(dialogButton("Assign volunteers", () -> new VolunteerAssignmentView(new VolunteerController(),
-                    new PickupController(), new EventController()).show()));
+                    new PickupController(), new EventController(authController)).show()));
             navigation.add(moduleButton("Manage beneficiaries", () -> new ManageBeneficiariesView(beneficiaries)));
             navigation.add(moduleButton("Impact reports", () -> new ImpactReportView(new ReportController(authController))));
             navigation.add(moduleButton("Areas", () -> new AreaView(lookups)));
@@ -99,10 +99,10 @@ public class HomeView implements View {
             navigation.add(dialogButton("Event types", () -> new EventTypeView(lookups).show()));
             navigation.add(dialogButton("Food categories", () -> new FoodCategoryView(lookups).show()));
             navigation.add(dialogButton("Units", () -> new UnitView(lookups).show()));
-            navigation.add(moduleButton("My permissions", () -> new AdminPermissionsView(new AdminController(), admin)));
+            navigation.add(moduleButton("My permissions", () -> new AdminPermissionsView(new AdminController(authController), admin)));
         }
         navigation.add(moduleButton("Notifications", () -> new NotificationsView(user.getId(), new NotificationController())));
-        navigation.add(moduleButton("Contact details", () -> new ProfileView(new UserController(), user)));
+        navigation.add(moduleButton("Contact details", () -> new ProfileView(new UserController(authController), user)));
         panel.add(navigation, BorderLayout.CENTER);
 
         JButton logout = new JButton("Logout");

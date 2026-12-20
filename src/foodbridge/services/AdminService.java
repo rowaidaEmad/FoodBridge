@@ -3,13 +3,13 @@ package foodbridge.services;
 import java.util.Set;
 
 import foodbridge.models.users.Admin;
+import foodbridge.patterns.proxy.AdminOperations;
 import foodbridge.repositories.AdminRepository;
 
-/**
- * Admin permissions. Ported from the FoodBridgeColdStart branch: every call checks the admin is active,
- * and permissions are stored trimmed and upper-case (Admin.normalize).
- */
-public class AdminService {
+// implements adminOperation for proxy pattern
+
+public class AdminService implements AdminOperations {
+
     private final AdminRepository repository;
 
     public AdminService() {

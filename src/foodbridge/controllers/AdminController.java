@@ -2,16 +2,16 @@ package foodbridge.controllers;
 
 import java.util.Set;
 
+import foodbridge.patterns.proxy.AdminOperations;
+import foodbridge.patterns.proxy.AdminServiceProxy;
 import foodbridge.services.AdminService;
 
-/**
- * Admin permissions (uses AdminService). Ported from the FoodBridgeColdStart branch.
- */
-public class AdminController {
-    private final AdminService service;
 
-    public AdminController() {
-        this.service = new AdminService();
+public class AdminController {
+    private final AdminOperations service;
+
+    public AdminController(AuthController authController) {
+        this.service = new AdminServiceProxy(new AdminService(), authController);
     }
 
     public boolean isAdmin(int adminId) {
