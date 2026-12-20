@@ -9,17 +9,19 @@ import foodbridge.patterns.observer.EventObserver;
 import foodbridge.patterns.observer.EventPublisher;
 import foodbridge.patterns.observer.NotificationLogger;
 import foodbridge.patterns.observer.VolunteerObserver;
+import foodbridge.patterns.proxy.EventOperations;
 import foodbridge.repositories.EventRegistrationRepository;
 import foodbridge.repositories.EventRepository;
 import foodbridge.repositories.NotificationRepository;
 import foodbridge.repositories.VolunteerRepository;
 
-// Observer pattern - Client
+// Observer pattern - Client | Proxy pattern - RealSubject
 /**
- * OBSERVER - Client. Updates Events, creates EventRegistrations, publishes via EventPublisher.
+ * OBSERVER - Client, and PROXY - RealSubject (implements EventOperations).
+ * Updates Events, creates EventRegistrations, publishes via EventPublisher.
  * Every registered volunteer is subscribed to their event, so an update or cancellation notifies them.
  */
-public class EventService {
+public class EventService implements EventOperations {
     private final EventRepository repository;
     private final EventRegistrationRepository registrationRepository;
     private final VolunteerRepository volunteerRepository;
@@ -46,21 +48,28 @@ public class EventService {
         }
     }
 
+    //protection proxy required :
+    //currently completely unguarded (create, update, cancelEvent, announceChange, registerVolunteer, markAttendance).
+
+    @Override
     public long create(Event value) {
         validate(value);
         repository.add(value);
         return value.getId();
     }
 
+    @Override
     public Event findById(long id) {
         return requireEvent(Math.toIntExact(id));
     }
 
+    @Override
     public List<Event> list() {
         return repository.findAll();
     }
 
     /** Sends a custom message to everyone following the event. */
+    @Override
     public void announceChange(Event e, String msg) {
         if (msg == null || msg.isBlank()) {
             throw new IllegalArgumentException("Enter a message to announce.");
@@ -70,6 +79,7 @@ public class EventService {
     }
 
     /** Saves the new details (scheduled events only) and notifies the registered volunteers. */
+    @Override
     public boolean update(Event event) {
         validate(event);
         repository.update(event);
@@ -78,12 +88,14 @@ public class EventService {
         return true;
     }
 
+    @Override
     public void updateEvent(int id, Event data) {
         data.setId(id);
         update(data);
     }
 
     /** Returns false if the event is missing or already cancelled. */
+    @Override
     public boolean cancelEvent(long eventId) {
         int id = Math.toIntExact(eventId);
         Event event = repository.findById(id);
@@ -96,6 +108,7 @@ public class EventService {
         return true;
     }
 
+    @Override
     public void registerVolunteer(int eventId, int volunteerId) {
         Event event = requireEvent(eventId);
         if (event.isCancelled()) {
@@ -116,15 +129,18 @@ public class EventService {
         subscribe(eventId, observerFor(volunteerId));
     }
 
+    @Override
     public List<EventRegistration> listRegistrationsForEvent(int eventId) {
         return registrationRepository.findByEvent(eventId);
     }
 
+    @Override
     public List<EventRegistration> listVolunteerRegistrations(int volunteerId) {
         return registrationRepository.findByVolunteer(volunteerId);
     }
 
     /** Attended hours are credited once; a registration already marked attended is left unchanged. */
+    @Override
     public void markAttendance(int registrationId, String status, double hours) {
         EventRegistration registration = registrationRepository.findById(registrationId);
         if (registration == null) {
@@ -144,10 +160,12 @@ public class EventService {
         registrationRepository.saveAttended(registration, hours);
     }
 
+    @Override
     public void subscribe(long eventId, EventObserver observer) {
         publisher.subscribe(Math.toIntExact(eventId), observer);
     }
 
+    @Override
     public void unsubscribe(long eventId, EventObserver observer) {
         publisher.unsubscribe(Math.toIntExact(eventId), observer);
     }
