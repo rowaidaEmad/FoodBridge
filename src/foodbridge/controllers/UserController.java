@@ -1,11 +1,11 @@
 package foodbridge.controllers;
 
 import java.util.List;
-import java.util.Objects;
 
 import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.users.Admin;
 import foodbridge.models.users.User;
+import foodbridge.patterns.proxy.AccessGuard;
 import foodbridge.repositories.UserRepository;
 import foodbridge.services.AdminService;
 
@@ -16,24 +16,24 @@ import foodbridge.services.AdminService;
  */
 public class UserController {
     private final UserRepository userRepository;
-    private final AuthController auth;
-    private final AdminService adminService;
+    private final AccessGuard guard;
 
     public UserController(AuthController authController) {
         this.userRepository = new UserRepository();
-        this.auth = Objects.requireNonNull(authController, "AuthController is required.");
-        this.adminService = new AdminService();
+        this.guard = new AccessGuard(authController, new AdminService());
     }
 
+    //added access control check to be the same user or admin with manageUsers permission
     public void updateContactInfo(int userId, String phone, String address) {
-        requireSelfOrManageUsers(userId);
+        guard.requireSelfOrAdminPermission(userId, AdminPermission.MANAGE_USERS);
         User user = requireUser(userId);
         user.updateContactInfo(phone, address);
         userRepository.update(user);
     }
 
+    //added access control check to be the same user or admin with manageUsers permission
     public void changeEmail(int userId, String email) {
-        requireSelfOrManageUsers(userId);
+        guard.requireSelfOrAdminPermission(userId, AdminPermission.MANAGE_USERS);
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Enter an email address.");
         }
@@ -46,8 +46,9 @@ public class UserController {
         userRepository.update(user);
     }
 
+    //added access control check to be the same user or admin with manageUsers permission
     public void setActive(int userId, boolean active) {
-        Admin caller = requireManageUsers();
+        Admin caller = guard.requireAdminPermission(AdminPermission.MANAGE_USERS);
         if (!active && caller.getId() == userId) {
             throw new IllegalArgumentException("You cannot deactivate your own account.");
         }
@@ -56,37 +57,10 @@ public class UserController {
         userRepository.update(user);
     }
 
+    //added access control check to be the same user or admin with manageUsers permission
     public List<User> listUsers() {
-        requireManageUsers();
+        guard.requireAdminPermission(AdminPermission.MANAGE_USERS);
         return userRepository.findAll();
-    }
-
-    private User requireActiveUser() {
-        User current = auth.getCurrentUser();
-        if (current == null || !current.isActive()) {
-            throw new SecurityException("Please log in with an active account.");
-        }
-        return current;
-    }
-
-    private Admin requireManageUsers() {
-        User current = requireActiveUser();
-        if (!(current instanceof Admin admin) || !adminService.isAdmin(admin.getId())) {
-            throw new SecurityException("Access denied: admin privileges are required.");
-        }
-        if (!adminService.hasPermission(admin.getId(), AdminPermission.MANAGE_USERS.key())) {
-            throw new SecurityException(
-                    "Access denied: missing required permission (" + AdminPermission.MANAGE_USERS.key() + ").");
-        }
-        return admin;
-    }
-
-    private void requireSelfOrManageUsers(int targetUserId) {
-        User current = requireActiveUser();
-        if (current.getId() == targetUserId) {
-            return;
-        }
-        requireManageUsers();
     }
 
     private User requireUser(int userId) {
