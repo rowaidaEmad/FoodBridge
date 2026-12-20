@@ -102,6 +102,19 @@ public class EventRepository implements Repository<Event> {
         }
     }
 
+    /** Reopens a cancelled event back to SCHEDULED (used by CancelEventCommand.undo()). */
+    public boolean reopen(int eventId) {
+        try (Connection c = db.getConnection();
+                PreparedStatement ps = c.prepareStatement("UPDATE events SET status = ? WHERE id = ? AND status = ?")) {
+            ps.setString(1, Event.SCHEDULED);
+            ps.setInt(2, eventId);
+            ps.setString(3, Event.CANCELLED);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("Could not reopen event: " + e.getMessage(), e);
+        }
+    }
+
     @Override
     public void delete(int id) {
         // Registrations are removed by ON DELETE CASCADE.

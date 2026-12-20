@@ -1,0 +1,16 @@
+-- FoodBridge Phase 2 idempotent migration.
+-- Safe to run multiple times against an existing Phase 1 nonprofit_db database.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    actor_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    command_name  VARCHAR(100) NOT NULL,
+    description   TEXT NOT NULL,
+    status        VARCHAR(20) NOT NULL CHECK (status IN ('EXECUTE', 'UNDO')),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at DESC, id DESC);
+
+COMMIT;

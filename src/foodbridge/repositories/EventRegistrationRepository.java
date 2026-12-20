@@ -93,6 +93,17 @@ public class EventRegistrationRepository implements Repository<EventRegistration
         });
     }
 
+    /** Reverts attendance status and deducts previously credited event hours atomically (used by MarkAttendanceCommand.undo()). */
+    public void revertAttendance(EventRegistration item, double creditedHours) {
+        JdbcSupport.inTransaction(db, "Could not revert attendance", c -> {
+            saveAttendance(c, item);
+            if (creditedHours > 0) {
+                VolunteerRepository.removeRecordedHours(c, item.getVolunteer().getId(), creditedHours,
+                        VolunteerHours.EVENT, item.getEvent().getTitle());
+            }
+        });
+    }
+
     @Override
     public void delete(int id) {
         try (Connection c = db.getConnection();

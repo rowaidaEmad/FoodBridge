@@ -20,6 +20,11 @@ import foodbridge.controllers.PickupController;
 import foodbridge.controllers.VolunteerController;
 import foodbridge.models.operations.EventRegistration;
 import foodbridge.models.users.Volunteer;
+import foodbridge.patterns.command.AnnounceEventCommand;
+import foodbridge.patterns.command.AssignVolunteerCommand;
+import foodbridge.patterns.command.Command;
+import foodbridge.patterns.command.CommandInvoker;
+import foodbridge.patterns.command.MarkAttendanceCommand;
 import foodbridge.views.BackBar;
 import foodbridge.views.Dialogs;
 import foodbridge.views.SwingSupport;
@@ -41,6 +46,7 @@ public class VolunteerAssignmentView implements View {
     private final VolunteerController volunteerController;
     private final PickupController pickupController;
     private final EventController eventController;
+    private final CommandInvoker invoker;
     private final JFrame frame = new JFrame("FoodBridge - Assign Volunteers");
     private final JComboBox<Target> targetBox = new JComboBox<>();
     private final JComboBox<String> strategyBox = new JComboBox<>();
@@ -49,13 +55,15 @@ public class VolunteerAssignmentView implements View {
     private final JTable registrationsTable = SwingSupport.readOnlyTable("ID", "Volunteer", "Attendance");
     private final JButton attendedButton = UITheme.primaryButton("Mark Attended");
     private final JButton announceButton = UITheme.secondaryButton("Announce Update");
+    private final JButton undoButton = UITheme.ghostButton("Undo");
 
     public VolunteerAssignmentView(VolunteerController volunteerController, PickupController pickupController,
-            EventController eventController) {
+            EventController eventController, CommandInvoker invoker) {
         UITheme.install();
         this.volunteerController = volunteerController;
         this.pickupController = pickupController;
         this.eventController = eventController;
+        this.invoker = invoker;
 
         UITheme.styleInput(targetBox);
         UITheme.styleInput(strategyBox);
@@ -87,6 +95,7 @@ public class VolunteerAssignmentView implements View {
         SwingSupport.attempt(frame, () -> {
             strategyBox.setModel(new DefaultComboBoxModel<>(volunteerController.strategyNames().toArray(new String[0])));
             loadTargets();
+            syncHistoryButtons();
             WindowManager.bringToFront(frame);
         });
     }
@@ -112,9 +121,10 @@ public class VolunteerAssignmentView implements View {
     private JPanel rankedSection() {
         JButton assignButton = UITheme.primaryButton("Assign");
         assignButton.addActionListener(e -> SwingSupport.attempt(frame, this::assign));
+        undoButton.addActionListener(e -> SwingSupport.attempt(frame, this::undoLast));
 
         JPanel card = UITheme.titledCard("Ranked Volunteers", UITheme.scrollPane(rankedTable));
-        card.add(UITheme.actionBar(assignButton), BorderLayout.SOUTH);
+        card.add(UITheme.actionBar(undoButton, assignButton), BorderLayout.SOUTH);
         return card;
     }
 
@@ -168,9 +178,10 @@ public class VolunteerAssignmentView implements View {
             eventController.registerVolunteer(target.id(), volunteerId);
             refreshRegistrations();
         } else {
-            pickupController.assignVolunteer(target.id(), volunteerId);
+            invoker.execute(new AssignVolunteerCommand(pickupController, target.id(), volunteerId));
             loadTargets();
         }
+        syncHistoryButtons();
         Dialogs.success(frame, "Assigned", "Volunteer assigned successfully.");
     }
 
@@ -178,8 +189,10 @@ public class VolunteerAssignmentView implements View {
         int registrationId = SwingSupport.selectedId(registrationsTable);
         String hours = Dialogs.prompt(frame, "Mark Attendance", "Hours attended:", "2.0");
         if (hours != null) {
-            eventController.markAttendance(registrationId, EventRegistration.ATTENDED, SwingSupport.parseHours(hours));
+            invoker.execute(new MarkAttendanceCommand(
+                    eventController, registrationId, EventRegistration.ATTENDED, SwingSupport.parseHours(hours)));
             refreshRegistrations();
+            syncHistoryButtons();
             Dialogs.success(frame, "Attendance Recorded", "Hours credited to volunteer.");
         }
     }
@@ -188,9 +201,23 @@ public class VolunteerAssignmentView implements View {
         Target target = selectedTarget();
         String message = Dialogs.prompt(frame, "Announce Update", "Message for registered volunteers:", "");
         if (message != null) {
-            eventController.announceChange(target.id(), message);
+            invoker.execute(new AnnounceEventCommand(eventController, target.id(), target.label(), message));
+            syncHistoryButtons();
             Dialogs.success(frame, "Announcement Sent", "Registered volunteers were notified.");
         }
+    }
+
+    private void undoLast() {
+        Command undone = invoker.undoLast();
+        loadTargets();
+        syncHistoryButtons();
+        Dialogs.success(frame, "Undone", "Undone: " + undone.getDescription());
+    }
+
+    private void syncHistoryButtons() {
+        String nextUndo = invoker.peekUndoDescription();
+        undoButton.setEnabled(invoker.canUndo());
+        undoButton.setToolTipText(nextUndo == null ? "Nothing to undo" : "Undo: " + nextUndo);
     }
 
     private void refreshRegistrations() {

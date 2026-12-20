@@ -63,6 +63,11 @@ public class UserController {
         return userRepository.findAll();
     }
 
+    public User getUser(int userId) {
+        guard.requireAdminPermission(AdminPermission.MANAGE_USERS);
+        return requireUser(userId);
+    }
+
     private User requireUser(int userId) {
         User user = userRepository.findById(userId);
         if (user == null) {

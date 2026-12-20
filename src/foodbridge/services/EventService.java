@@ -108,6 +108,20 @@ public class EventService implements EventOperations {
         return true;
     }
 
+    /** Reopens a cancelled event back to SCHEDULED and notifies registered volunteers. */
+    @Override
+    public boolean reopenEvent(long eventId) {
+        int id = Math.toIntExact(eventId);
+        Event event = repository.findById(id);
+        if (event == null || !repository.reopen(id)) {
+            return false;
+        }
+        event.setStatus(Event.SCHEDULED);
+        loadEventObservers();
+        publisher.notifyObservers(event, "This event has been reopened");
+        return true;
+    }
+
     @Override
     public void registerVolunteer(int eventId, int volunteerId) {
         Event event = requireEvent(eventId);
@@ -127,6 +141,15 @@ public class EventService implements EventOperations {
         }
         registrationRepository.add(new EventRegistration(event, volunteer));
         subscribe(eventId, observerFor(volunteerId));
+    }
+
+    @Override
+    public EventRegistration findRegistrationById(int registrationId) {
+        EventRegistration registration = registrationRepository.findById(registrationId);
+        if (registration == null) {
+            throw new IllegalArgumentException("No registration with id " + registrationId);
+        }
+        return registration;
     }
 
     @Override
@@ -158,6 +181,17 @@ public class EventService implements EventOperations {
             throw new IllegalArgumentException("Hours must be more than 0.");
         }
         registrationRepository.saveAttended(registration, hours);
+    }
+
+    /** Restores a registration's attendance status and rolls back any credited event hours. */
+    @Override
+    public void revertAttendance(int registrationId, String previousStatus, double creditedHours) {
+        EventRegistration registration = findRegistrationById(registrationId);
+        String targetStatus = (previousStatus == null || previousStatus.isBlank())
+                ? EventRegistration.REGISTERED
+                : previousStatus;
+        registration.updateAttendance(targetStatus);
+        registrationRepository.revertAttendance(registration, creditedHours);
     }
 
     @Override

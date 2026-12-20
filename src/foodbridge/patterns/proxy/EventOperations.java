@@ -24,13 +24,19 @@ public interface EventOperations {
 
     boolean cancelEvent(long eventId);
 
+    boolean reopenEvent(long eventId);
+
     void registerVolunteer(int eventId, int volunteerId);
+
+    EventRegistration findRegistrationById(int registrationId);
 
     List<EventRegistration> listRegistrationsForEvent(int eventId);
 
     List<EventRegistration> listVolunteerRegistrations(int volunteerId);
 
     void markAttendance(int registrationId, String status, double hours);
+
+    void revertAttendance(int registrationId, String previousStatus, double creditedHours);
 
     void subscribe(long eventId, EventObserver observer);
 

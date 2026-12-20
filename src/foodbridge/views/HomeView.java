@@ -40,7 +40,9 @@ import foodbridge.models.users.Beneficiary;
 import foodbridge.models.users.Donor;
 import foodbridge.models.users.User;
 import foodbridge.models.users.Volunteer;
+import foodbridge.patterns.command.CommandInvoker;
 import foodbridge.views.admin.AdminPermissionsView;
+import foodbridge.views.admin.AuditLogView;
 import foodbridge.views.admin.ImpactReportView;
 import foodbridge.views.admin.ManageBeneficiariesView;
 import foodbridge.views.admin.ManageEventsView;
@@ -205,22 +207,25 @@ public class HomeView implements View {
         if (user instanceof Admin admin) {
             BeneficiaryController beneficiaries = new BeneficiaryController(authController);
             LookupController lookups = new LookupController(authController);
+            CommandInvoker commandInvoker = new CommandInvoker(authController);
 
             JPanel coreGrid = cardsGrid(3);
             coreGrid.add(moduleTile("U", UITheme.INFO_SOFT, UITheme.INFO, "Manage users", false,
-                    () -> new ManageUsersView(new UserController(authController), user.getId())));
+                    () -> new ManageUsersView(new UserController(authController), user.getId(), commandInvoker)));
             coreGrid.add(moduleTile("E", UITheme.PRIMARY_SOFT, UITheme.PRIMARY_HOVER, "Manage events", false,
-                    () -> new ManageEventsView(new EventController(authController))));
+                    () -> new ManageEventsView(new EventController(authController), commandInvoker)));
             coreGrid.add(dialogTile("V", UITheme.WARNING_SOFT, UITheme.WARNING, "Assign volunteers", false,
                     () -> WindowManager.openSingleton("assign-volunteers",
                             () -> new VolunteerAssignmentView(new VolunteerController(), new PickupController(),
-                                    new EventController(authController)))));
+                                    new EventController(authController), commandInvoker))));
             coreGrid.add(moduleTile("B", UITheme.SUCCESS_SOFT, UITheme.SUCCESS, "Manage beneficiaries", false,
                     () -> new ManageBeneficiariesView(beneficiaries)));
             coreGrid.add(moduleTile("I", new Color(0xED, 0xE9, 0xFE), new Color(0x5B, 0x21, 0xB6), "Impact reports", false,
                     () -> new ImpactReportView(new ReportController(authController))));
             coreGrid.add(moduleTile("K", UITheme.DANGER_SOFT, UITheme.DANGER, "My permissions", false,
-                    () -> new AdminPermissionsView(new AdminController(authController), admin)));
+                    () -> new AdminPermissionsView(new AdminController(authController), admin, commandInvoker)));
+            coreGrid.add(moduleTile("H", new Color(0xE0, 0xE7, 0xFF), new Color(0x37, 0x30, 0xA3), "Audit log & Undo", false,
+                    () -> new AuditLogView(commandInvoker)));
             workspace.add(section("Core Administration", coreGrid));
             workspace.add(Box.createVerticalStrut(24));
 

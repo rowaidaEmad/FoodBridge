@@ -77,9 +77,21 @@ public class EventServiceProxy implements EventOperations {
     }
 
     @Override
+    public boolean reopenEvent(long eventId) {
+        guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS);
+        return realService.reopenEvent(eventId);
+    }
+
+    @Override
     public void registerVolunteer(int eventId, int volunteerId) {
         guard.requireSelfVolunteerOrAdmin(volunteerId, AdminPermission.MANAGE_EVENTS, AdminPermission.MANAGE_VOLUNTEERS);
         realService.registerVolunteer(eventId, volunteerId);
+    }
+
+    @Override
+    public EventRegistration findRegistrationById(int registrationId) {
+        guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS, AdminPermission.MANAGE_VOLUNTEERS);
+        return realService.findRegistrationById(registrationId);
     }
 
     @Override
@@ -98,6 +110,12 @@ public class EventServiceProxy implements EventOperations {
     public void markAttendance(int registrationId, String status, double hours) {
         guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS, AdminPermission.MANAGE_VOLUNTEERS);
         realService.markAttendance(registrationId, status, hours);
+    }
+
+    @Override
+    public void revertAttendance(int registrationId, String previousStatus, double creditedHours) {
+        guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS, AdminPermission.MANAGE_VOLUNTEERS);
+        realService.revertAttendance(registrationId, previousStatus, creditedHours);
     }
 
     @Override

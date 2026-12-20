@@ -39,6 +39,10 @@ public class EventController {
         return eventService.cancelEvent(eventId);
     }
 
+    public boolean reopenEvent(long eventId) {
+        return eventService.reopenEvent(eventId);
+    }
+
     public List<Event> listEvents() {
         return eventService.list();
     }
@@ -55,6 +59,10 @@ public class EventController {
         eventService.announceChange(eventService.findById(eventId), message);
     }
 
+    public EventRegistration getRegistration(int registrationId) {
+        return eventService.findRegistrationById(registrationId);
+    }
+
     public List<EventRegistration> listRegistrationsForEvent(int eventId) {
         return eventService.listRegistrationsForEvent(eventId);
     }
@@ -65,6 +73,10 @@ public class EventController {
 
     public void markAttendance(int registrationId, String status, double hours) {
         eventService.markAttendance(registrationId, status, hours);
+    }
+
+    public void revertAttendance(int registrationId, String previousStatus, double creditedHours) {
+        eventService.revertAttendance(registrationId, previousStatus, creditedHours);
     }
 
     public List<EventType> listEventTypes() {

@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.List;
 
 import javax.swing.DefaultListCellRenderer;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -30,18 +31,26 @@ import foodbridge.controllers.EventController;
 import foodbridge.models.lookups.EventType;
 import foodbridge.models.operations.Event;
 import foodbridge.models.operations.EventRegistration;
+import foodbridge.patterns.command.AnnounceEventCommand;
+import foodbridge.patterns.command.CancelEventCommand;
+import foodbridge.patterns.command.CommandInvoker;
+import foodbridge.patterns.command.MarkAttendanceCommand;
+import foodbridge.patterns.command.UpdateEventCommand;
 import foodbridge.views.DatePicker;
 import foodbridge.views.Dialogs;
 import foodbridge.views.ModuleView;
+import foodbridge.views.SwingSupport;
 import foodbridge.views.UITheme;
 
 /**
- * Admin event management screen; talks only to EventController (protected by EventServiceProxy).
+ * Admin event management screen; talks only to EventController (protected by EventServiceProxy)
+ * and routes state-changing actions through CommandInvoker for Undo and audit logging.
  */
 public class ManageEventsView extends ModuleView {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final EventController eventController;
+    private final CommandInvoker invoker;
     private final DefaultTableModel events = tableModel("ID", "Title", "Type", "Date", "Location", "Required skill", "Status");
     private final JTable eventTable = table(events);
     private final DefaultTableModel registrations = tableModel("Volunteer", "Registered at", "Attendance");
@@ -53,13 +62,16 @@ public class ManageEventsView extends ModuleView {
     private final JTextField location = new JTextField();
     private final JComboBox<EventType> type = new JComboBox<>();
     private final JTextField skill = new JTextField();
+    private final JButton undoBtn;
     private List<Event> loaded = List.of();
+    private List<EventRegistration> loadedRegistrations = List.of();
 
     private record Data(List<Event> events, List<EventType> types) { }
 
-    public ManageEventsView(EventController eventController) {
-        super("FoodBridge - Manage events", 1120, 720);
+    public ManageEventsView(EventController eventController, CommandInvoker invoker) {
+        super("FoodBridge - Manage events", 1160, 740);
         this.eventController = eventController;
+        this.invoker = invoker;
         date.setMinDate(LocalDate.now());
         time.setEditor(new JSpinner.DateEditor(time, "HH:mm"));
         type.setRenderer(new DefaultListCellRenderer() {
@@ -84,8 +96,11 @@ public class ManageEventsView extends ModuleView {
 
         JPanel formCard = UITheme.titledCard("Event Details", formGrid);
 
+        undoBtn = ghostButton("Undo", this::undoLast);
+
         JPanel actions = UITheme.actionBar(
                 ghostButton("Refresh", this::refresh),
+                undoBtn,
                 button("Load selected", this::loadSelected),
                 button("Announce to volunteers", this::announce),
                 button("Update selected", this::update),
@@ -100,15 +115,17 @@ public class ManageEventsView extends ModuleView {
 
         JPanel eventsCard = UITheme.titledCard("Events", scroll(eventTable));
         JPanel regsCard = UITheme.titledCard("Registered Volunteers", scroll(regTable));
+        regsCard.add(UITheme.actionBar(button("Mark attended", this::markAttended)), BorderLayout.SOUTH);
 
         JSplitPane lists = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, eventsCard, regsCard);
-        lists.setResizeWeight(0.68);
+        lists.setResizeWeight(0.66);
         lists.setBorder(null);
         lists.setOpaque(false);
 
         content.add(formCard, BorderLayout.NORTH);
         content.add(lists, BorderLayout.CENTER);
         content.add(actions, BorderLayout.SOUTH);
+        syncHistoryButtons();
     }
 
     private static void addPair(JPanel panel, int row, int col, String label, JComponent input) {
@@ -177,6 +194,8 @@ public class ManageEventsView extends ModuleView {
                 });
             }
             registrations.setRowCount(0);
+            loadedRegistrations = List.of();
+            syncHistoryButtons();
         });
     }
 
@@ -211,7 +230,7 @@ public class ManageEventsView extends ModuleView {
         }
         Event data = fromForm();
         task(() -> {
-            eventController.updateEvent(current.getId(), data);
+            invoker.execute(new UpdateEventCommand(eventController, current.getId(), data));
             return true;
         }, ok -> {
             message("Event updated. Registered volunteers were notified.");
@@ -226,8 +245,11 @@ public class ManageEventsView extends ModuleView {
                 "Cancel Event", true)) {
             return;
         }
-        task(() -> eventController.cancelEvent(current.getId()), cancelled -> {
-            message(cancelled ? "Event cancelled. Registered volunteers were notified." : "Event was already cancelled.");
+        task(() -> {
+            invoker.execute(new CancelEventCommand(eventController, current.getId(), current.getTitle()));
+            return true;
+        }, ok -> {
+            message("Event cancelled. Registered volunteers were notified.");
             refresh();
         });
     }
@@ -240,24 +262,65 @@ public class ManageEventsView extends ModuleView {
             return;
         }
         task(() -> {
-            eventController.announceChange(current, text);
+            invoker.execute(new AnnounceEventCommand(eventController, current, text));
             return true;
-        }, ok -> message("Announcement sent to registered volunteers."));
+        }, ok -> {
+            syncHistoryButtons();
+            message("Announcement sent to registered volunteers.");
+        });
+    }
+
+    private void markAttended() {
+        int row = regTable.getSelectedRow();
+        if (row < 0) {
+            throw new IllegalArgumentException("Select a registered volunteer first.");
+        }
+        EventRegistration reg = loadedRegistrations.get(regTable.convertRowIndexToModel(row));
+        String hoursText = Dialogs.prompt(frame, "Mark Attendance",
+                "Hours attended by " + reg.getVolunteer().getName() + ":", "2.0");
+        if (hoursText == null) {
+            return;
+        }
+        double hours = SwingSupport.parseHours(hoursText);
+        task(() -> {
+            invoker.execute(new MarkAttendanceCommand(eventController, reg.getId(), EventRegistration.ATTENDED, hours));
+            return true;
+        }, ok -> {
+            message("Attendance recorded and hours credited.");
+            showRegistrations();
+            syncHistoryButtons();
+        });
+    }
+
+    private void undoLast() {
+        task(invoker::undoLast, undone -> {
+            message("Undone: " + undone.getDescription());
+            refresh();
+        });
+    }
+
+    private void syncHistoryButtons() {
+        String nextUndo = invoker.peekUndoDescription();
+        undoBtn.setEnabled(invoker.canUndo());
+        undoBtn.setToolTipText(nextUndo == null ? "Nothing to undo" : "Undo: " + nextUndo);
     }
 
     private void showRegistrations() {
         int row = eventTable.getSelectedRow();
         registrations.setRowCount(0);
+        loadedRegistrations = List.of();
         if (row < 0) {
             return;
         }
         int modelRow = eventTable.convertRowIndexToModel(row);
         int id = ((Number) events.getValueAt(modelRow, 0)).intValue();
         task(() -> eventController.listRegistrationsForEvent(id), list -> {
+            loadedRegistrations = list;
             for (EventRegistration r : list) {
                 registrations.addRow(new Object[] { r.getVolunteer().getName(), r.getRegisteredAt().format(WHEN),
                         r.getAttendanceStatus() });
             }
+            syncHistoryButtons();
         });
     }
 

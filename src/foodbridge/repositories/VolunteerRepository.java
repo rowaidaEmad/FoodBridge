@@ -121,6 +121,33 @@ public class VolunteerRepository {
         }
     }
 
+    /** Reverses the latest matching recorded hours entry inside an active transaction (used for Command undo). */
+    static void removeRecordedHours(Connection c, int volunteerId, double hours, String source, String note)
+            throws SQLException {
+        int deleted;
+        try (PreparedStatement ps = c.prepareStatement(
+                "DELETE FROM volunteer_hours WHERE id = ("
+                + " SELECT id FROM volunteer_hours"
+                + " WHERE volunteer_id = ? AND source = ? AND ABS(hours - ?) < 0.0001"
+                + "   AND (note = ? OR (? IS NULL AND note IS NULL))"
+                + " ORDER BY id DESC LIMIT 1)")) {
+            ps.setInt(1, volunteerId);
+            ps.setString(2, source);
+            ps.setDouble(3, hours);
+            ps.setString(4, note);
+            ps.setString(5, note);
+            deleted = ps.executeUpdate();
+        }
+        if (deleted > 0) {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE volunteers SET total_hours = GREATEST(0, total_hours - ?) WHERE user_id = ?")) {
+                ps.setDouble(1, hours);
+                ps.setInt(2, volunteerId);
+                ps.executeUpdate();
+            }
+        }
+    }
+
     private Volunteer mapWithDetails(Connection c, ResultSet rs) throws SQLException {
         Volunteer volunteer = new Volunteer();
         volunteer.setId(rs.getInt("id"));

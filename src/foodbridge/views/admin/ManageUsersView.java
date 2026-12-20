@@ -3,6 +3,7 @@ package foodbridge.views.admin;
 import java.awt.BorderLayout;
 import java.util.List;
 
+import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -10,33 +11,42 @@ import javax.swing.table.DefaultTableModel;
 
 import foodbridge.controllers.UserController;
 import foodbridge.models.users.User;
+import foodbridge.patterns.command.CommandInvoker;
+import foodbridge.patterns.command.ToggleUserActiveCommand;
 import foodbridge.views.ModuleView;
 import foodbridge.views.UITheme;
 
 /**
- * Admin user management screen; talks only to UserController.
+ * Admin user management screen; talks only to UserController and executes account status
+ * toggles through CommandInvoker for Undo and audit logging.
  */
 public class ManageUsersView extends ModuleView {
     private final UserController userController;
+    private final CommandInvoker invoker;
     private final int currentUserId;
     private final DefaultTableModel rows = tableModel("ID", "Name", "Email", "Role", "Phone", "Address", "Active");
     private final JTable table = table(rows);
     private final JTextField email = new JTextField();
     private final JTextField phone = new JTextField();
     private final JTextField address = new JTextField();
+    private final JButton undoBtn;
 
-    public ManageUsersView(UserController userController, int currentUserId) {
+    public ManageUsersView(UserController userController, int currentUserId, CommandInvoker invoker) {
         super("FoodBridge - Manage users", 1040, 640);
         this.userController = userController;
         this.currentUserId = currentUserId;
+        this.invoker = invoker;
 
         JPanel form = form();
         field(form, "Email", email);
         field(form, "Phone", phone);
         field(form, "Address", address);
 
+        undoBtn = ghostButton("Undo", this::undoLast);
+
         JPanel actions = UITheme.actionBar(
                 ghostButton("Refresh", this::refresh),
+                undoBtn,
                 dangerButton("Activate / deactivate", this::toggleActive),
                 primaryButton("Save details", this::saveDetails));
 
@@ -51,11 +61,15 @@ public class ManageUsersView extends ModuleView {
                 fillForm();
             }
         });
+        syncHistoryButtons();
     }
 
     @Override
     protected void refresh() {
-        task(userController::listUsers, this::showUsers);
+        task(userController::listUsers, list -> {
+            showUsers(list);
+            syncHistoryButtons();
+        });
     }
 
     private void showUsers(List<User> users) {
@@ -108,8 +122,24 @@ public class ManageUsersView extends ModuleView {
         }
         boolean active = "No".equals(rows.getValueAt(row, 6));
         task(() -> {
-            userController.setActive(id, active);
+            invoker.execute(new ToggleUserActiveCommand(userController, id, active));
             return userController.listUsers();
-        }, this::showUsers);
+        }, list -> {
+            showUsers(list);
+            syncHistoryButtons();
+        });
+    }
+
+    private void undoLast() {
+        task(invoker::undoLast, undone -> {
+            message("Undone: " + undone.getDescription());
+            refresh();
+        });
+    }
+
+    private void syncHistoryButtons() {
+        String nextUndo = invoker.peekUndoDescription();
+        undoBtn.setEnabled(invoker.canUndo());
+        undoBtn.setToolTipText(nextUndo == null ? "Nothing to undo" : "Undo: " + nextUndo);
     }
 }

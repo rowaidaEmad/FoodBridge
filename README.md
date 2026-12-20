@@ -5,25 +5,37 @@ Donors give food or money, volunteers pick it up and deliver it, beneficiaries r
 and an admin manages users, lookup tables, events and impact reports.
 
 > **Status: implemented.** Auth, donations and payments, receipts, beneficiaries, volunteers,
-> pickup tasks, events, certificates, notifications, admin permissions, reports and the lookup tables
-> all work through Swing, controllers and PostgreSQL repositories.
+> pickup tasks, events, certificates, notifications, admin permissions, reports, lookup tables,
+> Protection Proxy access control, Command Pattern (Undo + Audit Log), and the redesigned Swing desktop UI
+> all work end-to-end against PostgreSQL.
 
 ## Database (PostgreSQL)
 
 1. Install PostgreSQL and make sure the service is running.
-2. Create the database and tables (from this folder). The last command is optional; it adds
-   starter lookup data. If `psql` is not recognized, add `C:\Program Files\PostgreSQL\<version>\bin`
+2. Create the database and tables (from this folder). `schema.sql` already includes all tables
+   (including `audit_logs` for the Command Pattern) and is safe to run again on an existing database.
+   If `psql` is not recognized on Windows, add `C:\Program Files\PostgreSQL\<version>\bin`
    to your PATH and reopen the terminal.
-   ```
+   ```bash
    psql -U postgres -c "CREATE DATABASE nonprofit_db"
    psql -U postgres -d nonprofit_db -f database/schema.sql
    psql -U postgres -d nonprofit_db -f database/seed.sql
    ```
-   To try the Volunteer module, also load its demo tasks and events. Run this once, after the
-   commands above. `schema.sql` is safe to run again on an existing database.
-   ```
-   psql -U postgres -d nonprofit_db -f database/seed_volunteer.sql
-   ```
+   - **Upgrading an existing database** without recreating it:
+     ```bash
+     psql -U postgres -d nonprofit_db -f database/phase2_migration.sql
+     ```
+   - **Full demo dataset (recommended for testing all roles & permissions):**
+     `database/seed_full.sql` is idempotent and inserts 8 demo accounts across every role (all password `123456`),
+     including `admin@gmail.com` (all 9 permissions), `admin2@gmail.com` (`MANAGE_EVENTS` only),
+     donors, volunteers, beneficiaries, donations, events, pickup tasks, and notifications:
+     ```bash
+     psql -U postgres -d nonprofit_db -f database/seed_full.sql
+     ```
+   - Or load only the Volunteer module demo tasks and events:
+     ```bash
+     psql -U postgres -d nonprofit_db -f database/seed_volunteer.sql
+     ```
 3. Set the connection environment variables (`DB_PASSWORD` is required, the others have defaults):
 
    | Variable | Default |
@@ -63,15 +75,15 @@ INSERT INTO admins(user_id) SELECT id FROM users WHERE email = 'admin@demo.local
 ## MVC layers
 
 ```
-View ──▶ Controller ──▶ Service ──▶ Repository ──▶ DatabaseManager (Singleton) ──▶ Database
-                    └─▶ Repository (for simple modules with no service)
+View ──▶ CommandInvoker (Admin mutations) ──▶ Controller ──▶ Protection Proxy ──▶ Service ──▶ Repository ──▶ DatabaseManager (Singleton) ──▶ PostgreSQL
+                                                         └─▶ Repository (for simple modules with no service)
 ```
-Rule: views only talk to controllers; models never import views or controllers.
+Rule: views only talk to controllers (and `CommandInvoker` for undoable/audited admin actions); models never import views or controllers.
 
-Models, patterns and services follow the class diagram in `docs/class-diagram`. Repositories,
-controllers and views are the MVC layer around it.
+Models, patterns and services follow the class diagrams (`FoodBridge Class Diagram.svg` and `docs/class-diagram`). Repositories,
+controllers and views are the MVC layer around them.
 `DonationDetails` and `ReceiptOptions` are small helper classes for the untyped `details`/`request`
-and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `PickupTask.status`.
+and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `PickupTask.status`, and `AdminPermission` defines canonical admin permission keys.
 
 ## Packages
 
@@ -79,34 +91,81 @@ and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `Pick
 |---|---|
 | `models.users` | `User` (abstract), `Volunteer`, `Donor`, `Beneficiary`, `Admin` |
 | `models.donations` | `Donation` (abstract), `MoneyDonation`, `FoodDonation`, `FoodItem`, `Receipt`, `DonationProcessingResult`, `DonationDetails` |
-| `models.operations` | `Event`, `EventRegistration`, `Notification`, `PickupTask`, `Distribution`, `DonationRequest`, `ImpactReport`, `VolunteerHours`, `Certificate` (abstract), `ParticipationCertificate`, `AchievementCertificate` |
+| `models.operations` | `Event`, `EventRegistration`, `Notification`, `PickupTask`, `Distribution`, `DonationRequest`, `ImpactReport`, `VolunteerHours`, `AuditLogEntry`, `Certificate` (abstract), `ParticipationCertificate`, `AchievementCertificate` |
 | `models.lookups` | CRUD lookup tables: `Area`, `DonationStatus`, `EventType`, `FoodCategory`, `Unit` |
-| `models.enums` | `PickupTaskStatus` |
+| `models.enums` | `PickupTaskStatus`, `AdminPermission` |
 | `patterns.singleton` | `DatabaseManager` |
 | `patterns.factory` | `DonationFactory` (Creator), `MoneyDonationFactory`, `FoodDonationFactory`; `CertificateFactory` (Creator), `ParticipationCertificateFactory`, `AchievementCertificateFactory` |
 | `patterns.strategy` | `DonationProcessingStrategy`, `CashStrategy`, `CheckStrategy`, `OnlineStrategy`; `VolunteerMatchingStrategy`, `SkillMatchStrategy`, `AvailabilityMatchStrategy`, `PreferenceMatchStrategy`, `MatchCriteria` |
 | `patterns.observer` | `Subject`, `EventObserver`, `EventPublisher`, `NotificationLogger`, `VolunteerObserver` |
 | `patterns.decorator` | `ReceiptComponent`, `BasicReceipt`, `ReceiptDecorator`, `ThankYouDecorator`, `TaxInfoDecorator`, `ReceiptOptions`; `CertificateComponent`, `BasicCertificate`, `CertificateDecorator`, `HoursBreakdownDecorator`, `SignatureDecorator` |
-| `services` | `EventService` (Observer client), `ReceiptService` (Decorator client), `DonationService` (Strategy context + Factory client), `VolunteerMatchingService` (Strategy context), `CertificateService` (Factory + Decorator client), `VolunteerService`, `PickupTaskService` |
-| `repositories` | `Repository<T>` + one repository per model and lookup table, `VolunteerRepository`, `CertificateRepository`, `JdbcSupport` (shared JDBC helpers) |
-| `controllers` | `Auth`, `User`, `Volunteer`, `Donation`, `Pickup`, `Beneficiary`, `Event`, `Notification`, `Report`, `Lookup` |
-| `views.*` | `View` interface, `HomeView`, `SwingSupport` (shared Swing helpers) + screens in `auth`, `donor`, `volunteer`, `beneficiary`, `admin`, `lookups` |
+| `patterns.proxy` | `EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard` |
+| `patterns.command` | `Command`, `CommandInvoker`, `UpdateEventCommand`, `CancelEventCommand`, `MarkAttendanceCommand`, `AnnounceEventCommand`, `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`, `AssignVolunteerCommand`, `UnassignVolunteerCommand` |
+| `services` | `EventService` (Observer client + Proxy RealSubject), `AdminService` (Proxy RealSubject), `ReceiptService` (Decorator client), `DonationService` (Strategy context + Factory client), `VolunteerMatchingService` (Strategy context), `CertificateService` (Factory + Decorator client), `VolunteerService`, `PickupTaskService` |
+| `repositories` | `Repository<T>` + one repository per model and lookup table, `VolunteerRepository`, `CertificateRepository`, `AuditLogRepository`, `JdbcSupport` (shared JDBC helpers) |
+| `controllers` | `Auth`, `Admin`, `User`, `Volunteer`, `Donation`, `Pickup`, `Beneficiary`, `Event`, `Notification`, `Report`, `Lookup` |
+| `views.*` | `View`, `UITheme`, `Dialogs`, `WindowManager`, `ModuleView`, `HomeView`, `BackBar`, `DatePicker`, `SwingSupport` + screens in `auth`, `donor`, `volunteer`, `beneficiary`, `admin` (including `AuditLogView`), `lookups` |
 
-## Phase 1 grading items → where they live
+## Implemented Design Patterns → where they live
 
-| Item | Location |
+| Pattern / Item | Location |
 |---|---|
-| Class diagram | `docs/class-diagram/foodbridge-class-diagram.png` |
+| Class diagram | `FoodBridge Class Diagram.svg`, `docs/class-diagram/foodbridge-class-diagram.png` |
 | Strategy | `patterns/strategy` + `services/DonationService`, `services/VolunteerMatchingService` |
 | Observer | `patterns/observer` + `services/EventService` |
 | Decorator | `patterns/decorator` + `services/ReceiptService`, `services/CertificateService` |
 | Factory | `patterns/factory` + `services/DonationService`, `services/CertificateService` |
 | Singleton | `patterns/singleton/DatabaseManager` |
+| Protection Proxy | `patterns/proxy` (`EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard`) + `models/enums/AdminPermission` |
+| Command | `patterns/command` (`Command`, `CommandInvoker`, 9 concrete commands) + `repositories/AuditLogRepository`, `views/admin/AuditLogView` |
 | MVC | `models` / `views` / `controllers` |
 | CRUD lookup tables | `docs/volunteer-crud-matrix.md` |
 
-Phase 2 patterns (Command, Adapter, Facade, Template Method, Iterator, State, Proxy) get their
-own sub-package under `patterns/` when we start Phase 2.
+## Protection Proxy & Access Control
+
+Administrative and event operations enforce active session authentication, role checks, and fine-grained
+`AdminPermission` keys via the **Protection Proxy** layer (`patterns/proxy`):
+
+- **`EventOperations` / `EventServiceProxy` / `EventService`:** `EventController(AuthController)` always wraps `EventService` behind `EventServiceProxy`.
+  - Event mutations (`create`, `update`, `cancelEvent`, `reopenEvent`, `announceChange`) require `MANAGE_EVENTS`.
+  - Registration/attendance admin operations (`listRegistrationsForEvent`, `markAttendance`, `revertAttendance`) require `MANAGE_EVENTS` or `MANAGE_VOLUNTEERS`.
+  - Volunteers may register/view only their own registrations.
+- **`AdminOperations` / `AdminServiceProxy` / `AdminService`:** `AdminController(AuthController)` always wraps `AdminService` behind `AdminServiceProxy`.
+  - `addPermission` / `removePermission` require `MANAGE_PERMISSIONS` (and block revoking your own `MANAGE_PERMISSIONS`).
+  - `getPermissions` allows reading your own permissions or requires `MANAGE_PERMISSIONS` for other admins.
+- **`AccessGuard`:** Centralizes active-user, admin-role, self-or-admin, and permission verification across `EventServiceProxy`, `AdminServiceProxy`, `UserController` (`MANAGE_USERS`), and `LookupController` (`MANAGE_LOOKUPS`).
+
+## Command Pattern (Undo Stack & Audit Log)
+
+State-changing administrative actions are encapsulated as `Command` objects and executed through a session-shared `CommandInvoker` (`patterns/command`):
+
+- **Undoable Commands:**
+  - Events: `UpdateEventCommand` (snapshots full prior `Event`), `CancelEventCommand` (reopens via `reopenEvent`), `MarkAttendanceCommand` (transactionally restores attendance status and deducts credited `volunteer_hours` via `revertAttendance`).
+  - Users & Permissions: `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`.
+  - Volunteer Pickups: `AssignVolunteerCommand`, `UnassignVolunteerCommand`.
+- **Non-Undoable Audited Command:** `AnnounceEventCommand` (`isUndoable() = false`) logs broadcasts to `audit_logs` without entering the Undo stack (sent announcements cannot be unsent).
+- **Proxy + Command Collaboration:** Every command delegates to a Proxy-protected controller. If `AccessGuard` throws `SecurityException`, the command is never pushed onto `undoStack` and no `EXECUTE` row is saved to `audit_logs`.
+- **Persistence & UI:** Every successful `execute()` and `undoLast()` persists an `EXECUTE` or `UNDO` row to PostgreSQL `audit_logs` via `AuditLogRepository`. Admins have **Undo** controls across management screens plus a dedicated **Audit log & Undo** view (`AuditLogView`).
+
+### Proxy & Command Verification
+
+Using the cross-platform (Linux & Windows) isolated-PostgreSQL runner:
+
+```bash
+python3 tests/run-proxy-tests.py --test-class EventServiceProxyTest --module proxy
+python3 tests/run-proxy-tests.py --test-class AdminServiceProxyTest --module adminproxy
+python3 tests/run-proxy-tests.py --test-class UserAndLookupAccessTest --module userlookup
+python3 tests/run-proxy-tests.py --test-class CommandPatternTest --module command
+```
+
+The same runner also executes the other suites on Linux or Windows (for example `--test-class MergedWorkflowTest --module merged --gui`, `--test-class BeneficiaryModuleTest --module beneficiary --gui`, `--test-class ReceiptModuleTest --module receipt --gui`).
+
+## Desktop GUI Architecture
+
+All Swing screens share a cohesive zero-dependency UI layer under `src/foodbridge/views/`:
+- **`UITheme`:** Centralized colors, typography, cards, styled inputs/tables, blue-hover workspace tile buttons, and live orange unread-count notification badges.
+- **`Dialogs`:** Consistent parent-centered modal error, warning, confirmation, prompt, and success dialogs.
+- **`WindowManager`:** Prevents duplicate windows (singleton module/dialog tracking), manages focus/centering, and closes all child windows cleanly on logout.
 
 ## Suggested module split
 
