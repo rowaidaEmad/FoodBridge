@@ -126,7 +126,19 @@ public class BeneficiaryController {
     public List<FoodCategory> listCategories() { requireModuleUser(); return categories.findAll(); }
     public List<Unit> listUnits() { requireModuleUser(); return units.findAll(); }
     public List<FoodDonation> listFoodDonations() { requireAdmin(); return donations.findFoodDonations(); }
-    public boolean recordDistribution(int beneficiaryId,int donationId,Integer volunteerId,LocalDate date,BigDecimal quantity) {
+    public boolean recordDistribution(int beneficiaryId, int donationId, Integer volunteerId,
+                                      LocalDate date, BigDecimal quantity) {
+        return recordDistribution(beneficiaryId, donationId, volunteerId, date, quantity, null);
+    }
+
+    public static boolean matchesRequest(FoodDonation food, DonationRequest request) {
+        return food.getItems().stream().anyMatch(item ->
+                item.getCategory().getId() == request.getCategory().getId()
+                && item.getUnit().getId() == request.getUnit().getId());
+    }
+
+    public boolean recordDistribution(int beneficiaryId, int donationId, Integer volunteerId,
+                                      LocalDate date, BigDecimal quantity, Integer requestId) {
         requireAdmin();
         if(date==null || date.isAfter(LocalDate.now())) throw new IllegalArgumentException("Delivery date must be today or earlier.");
         Beneficiary recipient=beneficiary(beneficiaryId);
@@ -134,6 +146,13 @@ public class BeneficiaryController {
         if(donationId<=0) throw new IllegalArgumentException("Choose a food donation.");
         FoodDonation food=donations.findFoodById(donationId);
         if(food==null) throw new IllegalArgumentException("Food donation no longer exists or was cancelled.");
+        if (requestId != null) {
+            DonationRequest request = requestRepository.findById(requestId);
+            if (request == null || !"APPROVED".equals(request.getStatus())
+                    || request.getBeneficiary().getId() != beneficiaryId || !matchesRequest(food, request)) {
+                throw new IllegalArgumentException("Check the approved request, recipient and donation. Refresh the form.");
+            }
+        }
         Volunteer volunteer=null;
         if(volunteerId!=null) {
             User candidate=users.findById(volunteerId);
