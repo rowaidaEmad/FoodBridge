@@ -41,6 +41,7 @@ import foodbridge.models.users.Donor;
 import foodbridge.models.users.User;
 import foodbridge.models.users.Volunteer;
 import foodbridge.views.admin.AdminPermissionsView;
+import foodbridge.views.admin.BroadcastView;
 import foodbridge.views.admin.ImpactReportView;
 import foodbridge.views.admin.ManageBeneficiariesView;
 import foodbridge.views.admin.ManageEventsView;
@@ -219,6 +220,8 @@ public class HomeView implements View {
                     () -> new ManageBeneficiariesView(beneficiaries)));
             coreGrid.add(moduleTile("I", new Color(0xED, 0xE9, 0xFE), new Color(0x5B, 0x21, 0xB6), "Impact reports", false,
                     () -> new ImpactReportView(new ReportController(authController))));
+            coreGrid.add(moduleTile("C", UITheme.INFO_SOFT, UITheme.INFO, "Broadcasts", false,
+                    () -> new BroadcastView(user.getId(), notificationController)));
             coreGrid.add(moduleTile("K", UITheme.DANGER_SOFT, UITheme.DANGER, "My permissions", false,
                     () -> new AdminPermissionsView(new AdminController(authController), admin)));
             workspace.add(section("Core Administration", coreGrid));
