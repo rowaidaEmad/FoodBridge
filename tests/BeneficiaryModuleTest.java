@@ -100,6 +100,19 @@ public class BeneficiaryModuleTest {
         check(self.listMyDistributions().size()==2,"Profile edit retains delivery foreign keys");
         check(self.listMyRequests().size()==2,"Profile edit retains request foreign keys");
         rejects(IllegalArgumentException.class,() -> self.updateProfile(0,"bad"),"Invalid household rejected");
+        NotificationRepository inbox = new NotificationRepository();
+        List<Notification> alerts = inbox.findByRecipient(b1.getId());
+        check(alerts.size() == 4 && alerts.stream().allMatch(n -> "IN_APP".equals(n.getChannel())),
+                "Only successful decisions and deliveries notify the beneficiary");
+        check(alerts.stream().anyMatch(n -> n.getMessage().contains("APPROVED"))
+                && alerts.stream().anyMatch(n -> n.getMessage().contains("REJECTED")), "Both decision alerts");
+        check(inbox.findByRecipient(b2.getId()).size() == 2, "Other household gets its own delivery alerts");
+        rejects(IllegalArgumentException.class, () -> self.cancelOwnRequest(r.getId()), "Cannot cancel approval");
+        rejects(IllegalArgumentException.class, () -> self.cancelOwnRequest(second.getId()), "Cannot cancel rejection");
+        rejects(IllegalArgumentException.class, () -> management.recordDistribution(b1.getId(), food, null,
+                today, BigDecimal.ONE, second.getId()), "Rejected requests cannot prefill deliveries");
+        rejects(IllegalArgumentException.class, () -> management.recordDistribution(b2.getId(), food, null,
+                today, BigDecimal.ONE, r.getId()), "A prefilled recipient cannot be changed");
         ReportController reports=new ReportController(adminSession);
         new AdminRepository().removePermission(admin.getId(), "VIEW_REPORTS");
         rejects(SecurityException.class, () -> reports.generate(ReportController.ReportType.IMPACT,today,today),
@@ -116,6 +129,32 @@ public class BeneficiaryModuleTest {
         check(reports.generateReport(today.minusDays(10),today.minusDays(9)).getFamiliesServed()==0,"Empty report supported");
         rejects(IllegalArgumentException.class,() -> reports.generateReport(today,yesterday),"Reversed range rejected");
         rejects(SecurityException.class,() -> new ReportController(beneficiarySession).generateReport(today,today),"Beneficiary cannot read admin reports");
+        AuthController otherSession = new AuthController();
+        otherSession.login(b2.getEmail(), PASSWORD);
+        BeneficiaryController other = new BeneficiaryController(otherSession);
+        DonationRequest pending = request(category, unit, "1");
+        other.submitRequest(pending);
+        int id = pending.getId();
+        rejects(IllegalArgumentException.class, () -> self.cancelOwnRequest(id), "Cannot cancel another household");
+        rejects(SecurityException.class, () -> management.cancelOwnRequest(id), "Admin cannot cancel as owner");
+        foodbridge.patterns.command.CommandInvoker invoker = new foodbridge.patterns.command.CommandInvoker(adminSession);
+        invoker.execute(new foodbridge.patterns.command.DecideRequestCommand(management, id, "REJECTED"));
+        permissions.removePermission(admin.getId(), "MANAGE_BENEFICIARIES");
+        rejects(SecurityException.class, invoker::undoLast, "Undo rechecks permissions");
+        permissions.addPermission(admin.getId(), "MANAGE_BENEFICIARIES");
+        invoker.undoLast();
+        check(other.listMyRequests().get(0).getStatus().equals("PENDING"), "Undo restores pending");
+        check(inbox.findByRecipient(b2.getId()).stream().anyMatch(n -> n.getMessage().contains("PENDING")),
+                "Undo sends correction");
+        check(invoker.getRecentAuditLogs(10).stream().filter(e -> "DecideRequestCommand".equals(e.getCommandName()))
+                .count() == 2, "Decision and undo both audited");
+        other.cancelOwnRequest(id);
+        check(other.listMyRequests().get(0).getStatus().equals("CANCELLED"), "Cancellation retained in history");
+        rejects(IllegalArgumentException.class, () -> other.cancelOwnRequest(id), "Cannot cancel twice");
+        rejects(IllegalArgumentException.class, () -> management.updateRequestStatus(id, "APPROVED"),
+                "Cannot approve a cancelled request");
+        check(!new DonationRequestRepository().revertToPending(id), "Undo cannot reopen cancellation");
+        otherSession.logout();
         sql("UPDATE users SET is_active=FALSE WHERE id="+b2.getId());
         rejects(IllegalArgumentException.class,() -> management.recordDistribution(b2.getId(),food,null,today,BigDecimal.ONE),"Inactive beneficiary cannot receive new record");
         beneficiarySession.logout();

@@ -58,6 +58,7 @@ public class BeneficiaryGuiSmokeTest {
                 for(Window w:Window.getWindows()) if(w instanceof JDialog dialog && dialog.isVisible()) {
                     for(JOptionPane pane:components(dialog,JOptionPane.class)) {
                         if(pane.getMessageType()==JOptionPane.ERROR_MESSAGE) errors.add(String.valueOf(pane.getMessage()));
+                        if ("Cancel request".equals(dialog.getTitle())) pane.setValue(JOptionPane.YES_OPTION);
                         dialog.dispose();
                     }
                 }
@@ -88,7 +89,23 @@ public class BeneficiaryGuiSmokeTest {
             awaitReady("FoodBridge - My donation requests","Submit request");
             // Submission starts a second background refresh after the confirmation dialog.
             awaitTableRows("FoodBridge - My donation requests",3);
-            capture("FoodBridge - My donation requests","requests.png");
+            String myRequests = "FoodBridge - My donation requests";
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame f = frame(myRequests);
+                JTable history = components(f, JTable.class).get(0);
+                history.setRowSelectionInterval(0, 0);
+                button(f, "Cancel selected request").doClick();
+            });
+            awaitReady(myRequests, "Submit request");
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame f = frame(myRequests);
+                check("CANCELLED".equals(components(f, JTable.class).get(0).getValueAt(0, 5)), "GUI cancels pending request");
+                components(f, JTextField.class).get(0).setText("3.5");
+                button(f, "Submit request").doClick();
+            });
+            awaitReady(myRequests, "Submit request");
+            awaitTableRows(myRequests, 4);
+            capture(myRequests,"requests.png");
             SwingUtilities.invokeAndWait(() -> button(frame("FoodBridge - Home"),"Received distributions").doClick());
             awaitReady("FoodBridge - Received distributions","Refresh");
             SwingUtilities.invokeAndWait(() -> check(components(frame("FoodBridge - Received distributions"),JTable.class).get(0).getRowCount()==2,"Received deliveries populated"));
@@ -105,7 +122,28 @@ public class BeneficiaryGuiSmokeTest {
                 check(components(f,JTable.class).get(0).getRowCount()==2,"Admin beneficiary table loaded");
                 JTabbedPane tabs=components(f,JTabbedPane.class).get(0); tabs.setSelectedIndex(1);
                 JTable table=components(f,JTable.class).get(1);
-                for(int row=0;row<table.getRowCount();row++) if("PENDING".equals(table.getValueAt(row,6))) { table.setRowSelectionInterval(row,row); break; }
+                components(f, JComboBox.class).get(0).setSelectedItem("PENDING");
+                check(table.getRowCount() == 1, "Admin filter shows only pending requests");
+                table.setRowSelectionInterval(0, 0);
+                button(f, "Reject selected").doClick();
+            });
+            String manage = "FoodBridge - Manage beneficiaries";
+            String audit = "FoodBridge - Audit log & Undo";
+            awaitReady(manage, "Refresh");
+            SwingUtilities.invokeAndWait(() -> button(frame("FoodBridge - Home"), "Audit log & Undo").doClick());
+            awaitReady(audit, "Refresh");
+            SwingUtilities.invokeAndWait(() -> {
+                check(button(frame(audit), "Undo last").isEnabled(), "Request uses shared undo history");
+                button(frame(audit), "Undo last").doClick();
+            });
+            awaitReady(audit, "Refresh");
+            SwingUtilities.invokeAndWait(() -> button(frame(manage), "Refresh").doClick());
+            awaitReady(manage, "Refresh");
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame f = frame(manage);
+                JTable pending = components(f, JTable.class).get(1);
+                check(pending.getRowCount() == 1, "GUI undo restores the pending request");
+                pending.setRowSelectionInterval(0, 0);
                 button(f,"Approve selected").doClick();
             });
             awaitReady("FoodBridge - Manage beneficiaries","Refresh");
@@ -114,8 +152,21 @@ public class BeneficiaryGuiSmokeTest {
             while(System.nanoTime()<deadline && new BeneficiaryController(admin).listAllRequests().stream().anyMatch(r -> r.getStatus().equals("PENDING"))) Thread.sleep(40);
             check(new BeneficiaryController(admin).listAllRequests().stream().noneMatch(r -> r.getStatus().equals("PENDING")),"GUI approval persists");
             SwingUtilities.invokeAndWait(() -> {
-                JFrame f=frame("FoodBridge - Manage beneficiaries"); components(f,JTabbedPane.class).get(0).setSelectedIndex(2);
-                List<JTextField> fields=components(f,JTextField.class); fields.get(fields.size()-1).setText("1.25");
+                JFrame f=frame("FoodBridge - Manage beneficiaries");
+                components(f, JComboBox.class).get(0).setSelectedItem("APPROVED");
+                JTable approved = components(f, JTable.class).get(1);
+                approved.setRowSelectionInterval(0, 0);
+                button(f, "Fulfill approved request").doClick();
+                check(components(f, JTabbedPane.class).get(0).getSelectedIndex() == 2, "Prefill opens delivery tab");
+                List<JTextField> fields = components(f, JTextField.class);
+                check("3.5".equals(fields.get(fields.size()-1).getText()), "Prefill copies requested quantity");
+                check(components(f, foodbridge.views.DatePicker.class).get(0).getDate().equals(java.time.LocalDate.now()),
+                        "Delivery picker defaults to today");
+            });
+            capture("FoodBridge - Manage beneficiaries", "prefill.png");
+            check(new foodbridge.repositories.DistributionRepository().findAll().size()==4, "Prefill does not save");
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame f=frame("FoodBridge - Manage beneficiaries");
                 button(f,"Record distribution").doClick();
             });
             awaitReady("FoodBridge - Manage beneficiaries","Refresh");
