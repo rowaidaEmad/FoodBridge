@@ -6,23 +6,26 @@ import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.BorderFactory;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTable;
+import javax.swing.border.EmptyBorder;
 
 import foodbridge.controllers.EventController;
 import foodbridge.controllers.PickupController;
 import foodbridge.controllers.VolunteerController;
 import foodbridge.models.operations.EventRegistration;
 import foodbridge.models.users.Volunteer;
+import foodbridge.views.BackBar;
+import foodbridge.views.Dialogs;
 import foodbridge.views.SwingSupport;
+import foodbridge.views.UITheme;
 import foodbridge.views.View;
+import foodbridge.views.WindowManager;
 
 /**
  * Admin screen. Ranks volunteers for a task or event, assigns them, and manages event attendance.
@@ -44,29 +47,39 @@ public class VolunteerAssignmentView implements View {
     private final JTable rankedTable = SwingSupport.readOnlyTable(
             "ID", "Rank", "Name", "Availability", "Transport", "Skills", "Preferences");
     private final JTable registrationsTable = SwingSupport.readOnlyTable("ID", "Volunteer", "Attendance");
-    private final JButton attendedButton = new JButton("Mark Attended");
-    private final JButton announceButton = new JButton("Announce Update");
+    private final JButton attendedButton = UITheme.primaryButton("Mark Attended");
+    private final JButton announceButton = UITheme.secondaryButton("Announce Update");
 
     public VolunteerAssignmentView(VolunteerController volunteerController, PickupController pickupController,
             EventController eventController) {
+        UITheme.install();
         this.volunteerController = volunteerController;
         this.pickupController = pickupController;
         this.eventController = eventController;
 
-        JPanel tables = new JPanel(new GridLayout(2, 1, 8, 8));
+        UITheme.styleInput(targetBox);
+        UITheme.styleInput(strategyBox);
+
+        JPanel tables = new JPanel(new GridLayout(2, 1, 14, 14));
+        tables.setOpaque(false);
         tables.add(rankedSection());
         tables.add(registrationsSection());
 
-        JPanel content = new JPanel(new BorderLayout(8, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        content.add(selectionBar(), BorderLayout.NORTH);
-        content.add(tables, BorderLayout.CENTER);
+        JPanel body = new JPanel(new BorderLayout(14, 14));
+        body.setBackground(UITheme.BG_APP);
+        body.setBorder(new EmptyBorder(18, 22, 18, 22));
+        body.add(selectionBar(), BorderLayout.NORTH);
+        body.add(tables, BorderLayout.CENTER);
+
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(UITheme.BG_APP);
+        root.add(BackBar.create(frame::dispose, "Assign Volunteers"), BorderLayout.NORTH);
+        root.add(body, BorderLayout.CENTER);
 
         targetBox.addActionListener(e -> SwingSupport.attempt(frame, this::onTargetChanged));
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        frame.add(content);
-        frame.pack();
-        frame.setLocationRelativeTo(null);
+        frame.setContentPane(root);
+        WindowManager.positionWindow(frame, 1040, 700, 840, 560);
     }
 
     @Override
@@ -74,48 +87,44 @@ public class VolunteerAssignmentView implements View {
         SwingSupport.attempt(frame, () -> {
             strategyBox.setModel(new DefaultComboBoxModel<>(volunteerController.strategyNames().toArray(new String[0])));
             loadTargets();
-            frame.setVisible(true);
+            WindowManager.bringToFront(frame);
         });
     }
 
     private JPanel selectionBar() {
-        JButton findButton = new JButton("Find Volunteers");
+        JButton findButton = UITheme.primaryButton("Find Volunteers");
         findButton.addActionListener(e -> SwingSupport.attempt(frame, this::findVolunteers));
 
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        bar.add(new JLabel("Task or event:"));
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+        bar.setOpaque(false);
+        JLabel tLbl = new JLabel("Task or event:");
+        tLbl.setFont(UITheme.FONT_BODY_BOLD);
+        JLabel sLbl = new JLabel("Rank by:");
+        sLbl.setFont(UITheme.FONT_BODY_BOLD);
+        bar.add(tLbl);
         bar.add(targetBox);
-        bar.add(new JLabel("Rank by:"));
+        bar.add(sLbl);
         bar.add(strategyBox);
         bar.add(findButton);
-        return bar;
+        return UITheme.titledCard("Match Volunteers (Strategy)", bar);
     }
 
     private JPanel rankedSection() {
-        JButton assignButton = new JButton("Assign");
+        JButton assignButton = UITheme.primaryButton("Assign");
         assignButton.addActionListener(e -> SwingSupport.attempt(frame, this::assign));
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        actions.add(assignButton);
 
-        JPanel section = new JPanel(new BorderLayout(4, 4));
-        section.setBorder(BorderFactory.createTitledBorder("Ranked volunteers"));
-        section.add(SwingSupport.scroll(rankedTable, 820, 170), BorderLayout.CENTER);
-        section.add(actions, BorderLayout.SOUTH);
-        return section;
+        JPanel card = UITheme.titledCard("Ranked Volunteers", UITheme.scrollPane(rankedTable));
+        card.add(UITheme.actionBar(assignButton), BorderLayout.SOUTH);
+        return card;
     }
 
     private JPanel registrationsSection() {
         attendedButton.addActionListener(e -> SwingSupport.attempt(frame, this::markAttended));
         announceButton.addActionListener(e -> SwingSupport.attempt(frame, this::announce));
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        actions.add(attendedButton);
-        actions.add(announceButton);
 
-        JPanel section = new JPanel(new BorderLayout(4, 4));
-        section.setBorder(BorderFactory.createTitledBorder("Event registrations"));
-        section.add(SwingSupport.scroll(registrationsTable, 820, 130), BorderLayout.CENTER);
-        section.add(actions, BorderLayout.SOUTH);
-        return section;
+        JPanel card = UITheme.titledCard("Event Registrations", UITheme.scrollPane(registrationsTable));
+        card.add(UITheme.actionBar(announceButton, attendedButton), BorderLayout.SOUTH);
+        return card;
     }
 
     private void loadTargets() {
@@ -162,24 +171,25 @@ public class VolunteerAssignmentView implements View {
             pickupController.assignVolunteer(target.id(), volunteerId);
             loadTargets();
         }
-        JOptionPane.showMessageDialog(frame, "Volunteer assigned.");
+        Dialogs.success(frame, "Assigned", "Volunteer assigned successfully.");
     }
 
     private void markAttended() {
         int registrationId = SwingSupport.selectedId(registrationsTable);
-        String hours = JOptionPane.showInputDialog(frame, "Hours attended:");
+        String hours = Dialogs.prompt(frame, "Mark Attendance", "Hours attended:", "2.0");
         if (hours != null) {
             eventController.markAttendance(registrationId, EventRegistration.ATTENDED, SwingSupport.parseHours(hours));
             refreshRegistrations();
+            Dialogs.success(frame, "Attendance Recorded", "Hours credited to volunteer.");
         }
     }
 
     private void announce() {
         Target target = selectedTarget();
-        String message = JOptionPane.showInputDialog(frame, "Message for registered volunteers:");
+        String message = Dialogs.prompt(frame, "Announce Update", "Message for registered volunteers:", "");
         if (message != null) {
             eventController.announceChange(target.id(), message);
-            JOptionPane.showMessageDialog(frame, "Update announced.");
+            Dialogs.success(frame, "Announcement Sent", "Registered volunteers were notified.");
         }
     }
 

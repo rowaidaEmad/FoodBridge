@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.util.List;
 
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
@@ -12,9 +11,10 @@ import javax.swing.table.DefaultTableModel;
 import foodbridge.controllers.UserController;
 import foodbridge.models.users.User;
 import foodbridge.views.ModuleView;
+import foodbridge.views.UITheme;
 
 /**
- * Screen; talks only to UserController. Lists every account; edits contact details and activates or deactivates.
+ * Admin user management screen; talks only to UserController.
  */
 public class ManageUsersView extends ModuleView {
     private final UserController userController;
@@ -26,7 +26,7 @@ public class ManageUsersView extends ModuleView {
     private final JTextField address = new JTextField();
 
     public ManageUsersView(UserController userController, int currentUserId) {
-        super("FoodBridge - Manage users", 900, 560);
+        super("FoodBridge - Manage users", 1040, 640);
         this.userController = userController;
         this.currentUserId = currentUserId;
 
@@ -34,18 +34,23 @@ public class ManageUsersView extends ModuleView {
         field(form, "Email", email);
         field(form, "Phone", phone);
         field(form, "Address", address);
-        content.add(new JScrollPane(table), BorderLayout.CENTER);
 
-        JPanel actions = new JPanel();
-        actions.add(button("Save details", this::saveDetails));
-        actions.add(button("Activate / deactivate", this::toggleActive));
-        actions.add(button("Refresh", this::refresh));
-        JPanel bottom = new JPanel(new BorderLayout(8, 8));
-        bottom.add(form, BorderLayout.CENTER);
-        bottom.add(actions, BorderLayout.SOUTH);
-        content.add(bottom, BorderLayout.SOUTH);
+        JPanel actions = UITheme.actionBar(
+                ghostButton("Refresh", this::refresh),
+                dangerButton("Activate / deactivate", this::toggleActive),
+                primaryButton("Save details", this::saveDetails));
 
-        table.getSelectionModel().addListSelectionListener(e -> fillForm());
+        JPanel bottomCard = UITheme.titledCard("Edit Selected Account", form);
+        bottomCard.add(actions, BorderLayout.SOUTH);
+
+        content.add(UITheme.titledCard("All Accounts", scroll(table)), BorderLayout.CENTER);
+        content.add(bottomCard, BorderLayout.SOUTH);
+
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                fillForm();
+            }
+        });
     }
 
     @Override
@@ -89,7 +94,10 @@ public class ManageUsersView extends ModuleView {
             userController.changeEmail(id, newEmail);
             userController.updateContactInfo(id, newPhone, newAddress);
             return userController.listUsers();
-        }, this::showUsers);
+        }, list -> {
+            showUsers(list);
+            message("Account details saved.");
+        });
     }
 
     private void toggleActive() {

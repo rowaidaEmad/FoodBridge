@@ -3,19 +3,19 @@ package foodbridge.views.lookups;
 import java.awt.BorderLayout;
 import java.util.List;
 
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 
 import foodbridge.controllers.LookupController;
 import foodbridge.models.lookups.Area;
+import foodbridge.views.Dialogs;
 import foodbridge.views.ModuleView;
+import foodbridge.views.UITheme;
 
 /**
- * Screen; talks only to LookupController. Admin CRUD on areas (city and district).
+ * Admin CRUD on areas (city and district); talks only to LookupController.
  */
 public class AreaView extends ModuleView {
     private final LookupController lookupController;
@@ -25,22 +25,23 @@ public class AreaView extends ModuleView {
     private final JTextField district = new JTextField();
 
     public AreaView(LookupController lookupController) {
-        super("FoodBridge - Areas", 560, 460);
+        super("FoodBridge - Areas", 720, 560);
         this.lookupController = lookupController;
 
         JPanel form = form();
         field(form, "City", city);
         field(form, "District", district);
-        content.add(new JScrollPane(table), BorderLayout.CENTER);
 
-        JPanel actions = new JPanel();
-        actions.add(button("Add", this::add));
-        actions.add(button("Save changes", this::saveChanges));
-        actions.add(button("Delete", this::delete));
-        JPanel bottom = new JPanel(new BorderLayout(8, 8));
-        bottom.add(form, BorderLayout.CENTER);
-        bottom.add(actions, BorderLayout.SOUTH);
-        content.add(bottom, BorderLayout.SOUTH);
+        JPanel actions = UITheme.actionBar(
+                dangerButton("Delete", this::delete),
+                button("Save changes", this::saveChanges),
+                primaryButton("Add", this::add));
+
+        JPanel bottomCard = UITheme.titledCard("Area Details", form);
+        bottomCard.add(actions, BorderLayout.SOUTH);
+
+        content.add(UITheme.titledCard("Areas", scroll(table)), BorderLayout.CENTER);
+        content.add(bottomCard, BorderLayout.SOUTH);
 
         table.getSelectionModel().addListSelectionListener(e -> {
             int row = table.getSelectedRow();
@@ -77,7 +78,11 @@ public class AreaView extends ModuleView {
         task(() -> {
             lookupController.addArea(area);
             return lookupController.listAreas();
-        }, this::showAreas);
+        }, list -> {
+            showAreas(list);
+            city.setText("");
+            district.setText("");
+        });
     }
 
     private void saveChanges() {
@@ -90,8 +95,7 @@ public class AreaView extends ModuleView {
 
     private void delete() {
         int id = selectedId();
-        if (JOptionPane.showConfirmDialog(frame, "Delete this area?", "Confirm",
-                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+        if (!Dialogs.confirm(frame, "Delete Area", "Delete this area?", "Delete", true)) {
             return;
         }
         task(() -> {

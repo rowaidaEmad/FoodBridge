@@ -1,16 +1,14 @@
 package foodbridge.views.donor;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
+import java.awt.Dialog;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
 import foodbridge.controllers.DonationController;
@@ -21,16 +19,18 @@ import foodbridge.models.donations.FoodItem;
 import foodbridge.models.donations.MoneyDonation;
 import foodbridge.models.users.Donor;
 import foodbridge.views.BackBar;
+import foodbridge.views.Dialogs;
+import foodbridge.views.UITheme;
 import foodbridge.views.View;
+import foodbridge.views.WindowManager;
 
 /**
- * Screen; talks only to DonationController.
- * "My donations": lists the donor's donations; Pay runs the payment Strategy, Cancel works while Posted.
+ * Donor "My donations" dialog: pay money donations (Strategy), cancel posted donations, inspect items & open receipts.
  */
 public class PayDonationView implements View {
-    private DonationController donationController;
+    private final DonationController donationController;
     private final Donor donor;
-    private final JDialog dialog = new JDialog();
+    private final JDialog dialog;
     private final DefaultTableModel model = new DefaultTableModel(
             new Object[] { "ID", "Date", "Type", "Details", "Status", "Payment" }, 0) {
         @Override
@@ -41,41 +41,43 @@ public class PayDonationView implements View {
     private final JTable table = new JTable(model);
 
     public PayDonationView(DonationController donationController, Donor donor) {
+        UITheme.install();
         this.donationController = donationController;
         this.donor = donor;
+        this.dialog = new JDialog(WindowManager.getMainWindow(), "FoodBridge - My donations",
+                Dialog.ModalityType.APPLICATION_MODAL);
+
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.getColumnModel().getColumn(0).setMaxWidth(50);
+        UITheme.styleTable(table);
+        table.getColumnModel().getColumn(0).setMaxWidth(60);
         table.getColumnModel().getColumn(3).setPreferredWidth(320);
 
-        JButton pay = new JButton("Pay");
-        JButton cancel = new JButton("Cancel donation");
-        JButton viewItems = new JButton("View items");
-        JButton receipt = new JButton("Receipt");
-        JButton refresh = new JButton("Refresh");
+        JButton refresh = UITheme.ghostButton("Refresh");
+        JButton viewItems = UITheme.secondaryButton("View items");
+        JButton receipt = UITheme.secondaryButton("Receipt");
+        JButton cancel = UITheme.dangerButton("Cancel donation");
+        JButton pay = UITheme.primaryButton("Pay");
+
         pay.addActionListener(e -> onPay());
         cancel.addActionListener(e -> onCancel());
         viewItems.addActionListener(e -> onViewItems());
         receipt.addActionListener(e -> onReceipt());
         refresh.addActionListener(e -> reload());
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        buttons.add(pay);
-        buttons.add(cancel);
-        buttons.add(viewItems);
-        buttons.add(receipt);
-        buttons.add(refresh);
+        JPanel body = new JPanel(new BorderLayout(14, 14));
+        body.setBackground(UITheme.BG_APP);
+        body.setBorder(new EmptyBorder(16, 20, 16, 20));
+        body.add(UITheme.titledCard("Your Donations", UITheme.scrollPane(table)), BorderLayout.CENTER);
+        body.add(UITheme.actionBar(refresh, viewItems, receipt, cancel, pay), BorderLayout.SOUTH);
 
-        JPanel content = new JPanel(new BorderLayout(8, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(8, 12, 12, 12));
-        content.add(BackBar.create(dialog::dispose), BorderLayout.NORTH);
-        content.add(new JScrollPane(table), BorderLayout.CENTER);
-        content.add(buttons, BorderLayout.SOUTH);
+        JPanel content = new JPanel(new BorderLayout());
+        content.setBackground(UITheme.BG_APP);
+        content.add(BackBar.create(dialog::dispose, "My Donations"), BorderLayout.NORTH);
+        content.add(body, BorderLayout.CENTER);
 
-        dialog.setTitle("FoodBridge - My donations");
-        dialog.setModal(true);
-        dialog.add(content);
-        dialog.setSize(860, 400);
-        dialog.setLocationRelativeTo(null);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(content);
+        WindowManager.positionWindow(dialog, 960, 520, 760, 420);
     }
 
     @Override
@@ -97,7 +99,7 @@ public class PayDonationView implements View {
                         d.getStatus().getName(), payment });
             }
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Error", ex.getMessage());
         }
     }
 
@@ -109,15 +111,13 @@ public class PayDonationView implements View {
         try {
             DonationProcessingResult result = donationController.payMoneyDonation(id);
             if (result.isSuccessful()) {
-                JOptionPane.showMessageDialog(dialog,
-                        result.getMessage() + "\nReference: " + result.getReference(), "Payment successful",
-                        JOptionPane.INFORMATION_MESSAGE);
+                Dialogs.success(dialog, "Payment Successful",
+                        result.getMessage() + "\nReference: " + result.getReference());
             } else {
-                JOptionPane.showMessageDialog(dialog, result.getMessage(), "Payment failed",
-                        JOptionPane.WARNING_MESSAGE);
+                Dialogs.warning(dialog, "Payment Declined", result.getMessage());
             }
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Payment Error", ex.getMessage());
         }
         reload();
     }
@@ -127,14 +127,19 @@ public class PayDonationView implements View {
         if (id == null) {
             return;
         }
+        if (!Dialogs.confirm(dialog, "Cancel Donation",
+                "Cancel donation #" + id + "? This can only be done while it is still Posted.",
+                "Cancel Donation", true)) {
+            return;
+        }
         try {
             if (donationController.cancelDonation(id)) {
-                JOptionPane.showMessageDialog(dialog, "Donation #" + id + " cancelled.");
+                Dialogs.success(dialog, "Donation Cancelled", "Donation #" + id + " has been cancelled.");
             } else {
-                showError("Only donations that are still Posted can be cancelled.");
+                Dialogs.error(dialog, "Cannot Cancel", "Only donations that are still Posted can be cancelled.");
             }
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Error", ex.getMessage());
         }
         reload();
     }
@@ -147,7 +152,7 @@ public class PayDonationView implements View {
         try {
             Donation d = donationController.getDonation(id);
             if (!(d instanceof FoodDonation f)) {
-                showError("Only food donations have items.");
+                Dialogs.error(dialog, "Not a Food Donation", "Only food donations have item lists.");
                 return;
             }
             StringBuilder text = new StringBuilder();
@@ -158,30 +163,25 @@ public class PayDonationView implements View {
                     .append("\nDonation expiry: ").append(f.getExpiryDate() == null ? "-" : f.getExpiryDate())
                     .append(f.isExpired() ? " (expired)" : "")
                     .append("\nPickup window: ").append(f.getPickupWindow() == null ? "-" : f.getPickupWindow());
-            JOptionPane.showMessageDialog(dialog, text.toString(), "Donation #" + id + " items",
-                    JOptionPane.INFORMATION_MESSAGE);
+            Dialogs.textPreview(dialog, "Donation #" + id + " Items", text.toString(), null, null);
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Error", ex.getMessage());
         }
     }
 
     private void onReceipt() {
         Integer id = selectedId();
         if (id != null) {
-            new ReceiptView(donationController, id).show();
+            new ReceiptView(donationController, id, dialog).show();
         }
     }
 
     private Integer selectedId() {
         int row = table.getSelectedRow();
         if (row < 0) {
-            JOptionPane.showMessageDialog(dialog, "Select a donation first.");
+            Dialogs.info(dialog, "Select Donation", "Select a donation from the table first.");
             return null;
         }
         return (Integer) model.getValueAt(row, 0);
-    }
-
-    private void showError(String message) {
-        JOptionPane.showMessageDialog(dialog, message, "Error", JOptionPane.ERROR_MESSAGE);
     }
 }

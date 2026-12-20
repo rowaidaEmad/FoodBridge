@@ -2,6 +2,9 @@ package foodbridge.views.admin;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -12,10 +15,10 @@ import java.util.List;
 
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
@@ -28,11 +31,12 @@ import foodbridge.models.lookups.EventType;
 import foodbridge.models.operations.Event;
 import foodbridge.models.operations.EventRegistration;
 import foodbridge.views.DatePicker;
+import foodbridge.views.Dialogs;
 import foodbridge.views.ModuleView;
+import foodbridge.views.UITheme;
 
 /**
- * Screen; talks only to EventController. Admin creates, edits and cancels events; registered volunteers
- * are notified of every change (Observer). Replaces the FoodBridgeColdStart console event menu.
+ * Admin event management screen; talks only to EventController (protected by EventServiceProxy).
  */
 public class ManageEventsView extends ModuleView {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -41,6 +45,7 @@ public class ManageEventsView extends ModuleView {
     private final DefaultTableModel events = tableModel("ID", "Title", "Type", "Date", "Location", "Required skill", "Status");
     private final JTable eventTable = table(events);
     private final DefaultTableModel registrations = tableModel("Volunteer", "Registered at", "Attendance");
+    private final JTable regTable = table(registrations);
     private final JTextField title = new JTextField();
     private final JTextField description = new JTextField();
     private final DatePicker date = new DatePicker();
@@ -53,7 +58,7 @@ public class ManageEventsView extends ModuleView {
     private record Data(List<Event> events, List<EventType> types) { }
 
     public ManageEventsView(EventController eventController) {
-        super("FoodBridge - Manage events", 1000, 640);
+        super("FoodBridge - Manage events", 1120, 720);
         this.eventController = eventController;
         date.setMinDate(LocalDate.now());
         time.setEditor(new JSpinner.DateEditor(time, "HH:mm"));
@@ -66,100 +71,113 @@ public class ManageEventsView extends ModuleView {
             }
         });
 
-        JPanel form = form();
-        field(form, "Title", title);
-        field(form, "Description", description);
-        field(form, "Date", date);
-        field(form, "Time", time);
-        field(form, "Location", location);
-        field(form, "Type", type);
-        field(form, "Required skill (optional)", skill);
+        // Compact 2-column-pair form card so tables have generous vertical space
+        JPanel formGrid = new JPanel(new GridBagLayout());
+        formGrid.setOpaque(false);
+        addPair(formGrid, 0, 0, "Title", title);
+        addPair(formGrid, 0, 2, "Type", type);
+        addPair(formGrid, 1, 0, "Date", date);
+        addPair(formGrid, 1, 2, "Time", time);
+        addPair(formGrid, 2, 0, "Location", location);
+        addPair(formGrid, 2, 2, "Required skill (optional)", skill);
+        addWide(formGrid, 3, "Description", description);
 
-        JPanel actions = new JPanel();
-        actions.add(button("Create event", this::create));
-        actions.add(button("Load selected", this::loadSelected));
-        actions.add(button("Update selected", this::update));
-        actions.add(button("Cancel selected", this::cancel));
-        actions.add(button("Announce to volunteers", this::announce));
-        actions.add(button("Refresh", this::refresh));
+        JPanel formCard = UITheme.titledCard("Event Details", formGrid);
+
+        JPanel actions = UITheme.actionBar(
+                ghostButton("Refresh", this::refresh),
+                button("Load selected", this::loadSelected),
+                button("Announce to volunteers", this::announce),
+                button("Update selected", this::update),
+                dangerButton("Cancel selected", this::cancel),
+                primaryButton("Create event", this::create));
 
         eventTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 showRegistrations();
             }
         });
-        JScrollPane registrationList = new JScrollPane(table(registrations));
-        registrationList.setBorder(javax.swing.BorderFactory.createTitledBorder("Registered volunteers"));
-        JSplitPane lists = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(eventTable), registrationList);
-        lists.setResizeWeight(0.7);
 
-        content.add(form, BorderLayout.NORTH);
+        JPanel eventsCard = UITheme.titledCard("Events", scroll(eventTable));
+        JPanel regsCard = UITheme.titledCard("Registered Volunteers", scroll(regTable));
+
+        JSplitPane lists = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, eventsCard, regsCard);
+        lists.setResizeWeight(0.68);
+        lists.setBorder(null);
+        lists.setOpaque(false);
+
+        content.add(formCard, BorderLayout.NORTH);
         content.add(lists, BorderLayout.CENTER);
         content.add(actions, BorderLayout.SOUTH);
     }
 
+    private static void addPair(JPanel panel, int row, int col, String label, JComponent input) {
+        UITheme.styleInput(input);
+        JLabel lbl = new JLabel(label);
+        lbl.setFont(UITheme.FONT_BODY_BOLD);
+        lbl.setForeground(UITheme.TEXT_SECONDARY);
+
+        GridBagConstraints lc = new GridBagConstraints();
+        lc.gridx = col;
+        lc.gridy = row;
+        lc.anchor = GridBagConstraints.WEST;
+        lc.insets = new Insets(5, col == 0 ? 0 : 18, 5, 10);
+        panel.add(lbl, lc);
+
+        GridBagConstraints ic = new GridBagConstraints();
+        ic.gridx = col + 1;
+        ic.gridy = row;
+        ic.weightx = 1.0;
+        ic.fill = GridBagConstraints.HORIZONTAL;
+        ic.insets = new Insets(5, 0, 5, 0);
+        panel.add(input, ic);
+    }
+
+    private static void addWide(JPanel panel, int row, String label, JComponent input) {
+        UITheme.styleInput(input);
+        JLabel lbl = new JLabel(label);
+        lbl.setFont(UITheme.FONT_BODY_BOLD);
+        lbl.setForeground(UITheme.TEXT_SECONDARY);
+
+        GridBagConstraints lc = new GridBagConstraints();
+        lc.gridx = 0;
+        lc.gridy = row;
+        lc.anchor = GridBagConstraints.WEST;
+        lc.insets = new Insets(5, 0, 5, 10);
+        panel.add(lbl, lc);
+
+        GridBagConstraints ic = new GridBagConstraints();
+        ic.gridx = 1;
+        ic.gridy = row;
+        ic.gridwidth = 3;
+        ic.weightx = 1.0;
+        ic.fill = GridBagConstraints.HORIZONTAL;
+        ic.insets = new Insets(5, 0, 5, 0);
+        panel.add(input, ic);
+    }
+
     @Override
     protected void refresh() {
-
-        System.out.println("[DEBUG] refresh() called");
-
-        task(
-                () -> {
-                    System.out.println("[DEBUG] Loading events and types...");
-
-                    List<Event> eventList = eventController.listEvents();
-
-                    System.out.println(
-                            "[DEBUG] Events returned from DB: " + eventList.size()
-                    );
-
-                    List<EventType> eventTypes = eventController.listEventTypes();
-
-                    System.out.println(
-                            "[DEBUG] Event types returned: " + eventTypes.size()
-                    );
-
-                    return new Data(eventList, eventTypes);
-                },
-
-                data -> {
-                    System.out.println("[DEBUG] Updating Swing components");
-
-                    // Populate event types
-                    type.removeAllItems();
-
-                    for (EventType eventType : data.types()) {
-                        type.addItem(eventType);
-                    }
-
-                    // Populate events
-                    loaded = data.events();
-                    events.setRowCount(0);
-
-                    for (Event e : loaded) {
-
-                        events.addRow(new Object[] {
-                                e.getId(),
-                                e.getTitle(),
-                                e.getType() != null
-                                        ? e.getType().getName()
-                                        : "",
-                                e.getDate() != null
-                                        ? e.getDate().format(WHEN)
-                                        : "",
-                                e.getLocation(),
-                                e.getRequiredSkill(),
-                                e.getStatus()
-                        });
-                    }
-
-                    registrations.setRowCount(0);
-
-                    System.out.println(
-                            "[DEBUG] JTable rows: " + events.getRowCount()
-                    );
-                }
-        );
+        task(() -> new Data(eventController.listEvents(), eventController.listEventTypes()), data -> {
+            type.removeAllItems();
+            for (EventType eventType : data.types()) {
+                type.addItem(eventType);
+            }
+            loaded = data.events();
+            events.setRowCount(0);
+            for (Event e : loaded) {
+                events.addRow(new Object[] {
+                        e.getId(),
+                        e.getTitle(),
+                        e.getType() != null ? e.getType().getName() : "",
+                        e.getDate() != null ? e.getDate().format(WHEN) : "",
+                        e.getLocation(),
+                        e.getRequiredSkill(),
+                        e.getStatus()
+                });
+            }
+            registrations.setRowCount(0);
+        });
     }
 
     private void create() {
@@ -203,8 +221,9 @@ public class ManageEventsView extends ModuleView {
 
     private void cancel() {
         Event current = selected();
-        if (JOptionPane.showConfirmDialog(frame, "Cancel \"" + current.getTitle() + "\"?", "FoodBridge",
-                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+        if (!Dialogs.confirm(frame, "Cancel Event",
+                "Cancel \"" + current.getTitle() + "\"? Registered volunteers will be notified.",
+                "Cancel Event", true)) {
             return;
         }
         task(() -> eventController.cancelEvent(current.getId()), cancelled -> {
@@ -215,14 +234,15 @@ public class ManageEventsView extends ModuleView {
 
     private void announce() {
         Event current = selected();
-        String text = JOptionPane.showInputDialog(frame, "Message to volunteers of \"" + current.getTitle() + "\":");
+        String text = Dialogs.prompt(frame, "Announce Update",
+                "Message to volunteers of \"" + current.getTitle() + "\":", "");
         if (text == null) {
             return;
         }
         task(() -> {
             eventController.announceChange(current, text);
             return true;
-        }, ok -> message("Message sent."));
+        }, ok -> message("Announcement sent to registered volunteers."));
     }
 
     private void showRegistrations() {
@@ -231,7 +251,8 @@ public class ManageEventsView extends ModuleView {
         if (row < 0) {
             return;
         }
-        int id = ((Number) eventTable.getValueAt(row, 0)).intValue();
+        int modelRow = eventTable.convertRowIndexToModel(row);
+        int id = ((Number) events.getValueAt(modelRow, 0)).intValue();
         task(() -> eventController.listRegistrationsForEvent(id), list -> {
             for (EventRegistration r : list) {
                 registrations.addRow(new Object[] { r.getVolunteer().getName(), r.getRegisteredAt().format(WHEN),
@@ -245,7 +266,8 @@ public class ManageEventsView extends ModuleView {
         if (row < 0) {
             throw new IllegalArgumentException("Select an event first.");
         }
-        int id = ((Number) eventTable.getValueAt(row, 0)).intValue();
+        int modelRow = eventTable.convertRowIndexToModel(row);
+        int id = ((Number) events.getValueAt(modelRow, 0)).intValue();
         return loaded.stream().filter(e -> e.getId() == id).findFirst().orElseThrow();
     }
 
@@ -253,8 +275,8 @@ public class ManageEventsView extends ModuleView {
         if (date.getDate() == null) {
             throw new IllegalArgumentException("Pick the event date.");
         }
-        LocalTime at = ((Date) time.getValue()).toInstant().atZone(ZoneId.systemDefault()).toLocalTime().withSecond(0)
-                .withNano(0);
+        LocalTime at = ((Date) time.getValue()).toInstant().atZone(ZoneId.systemDefault()).toLocalTime()
+                .withSecond(0).withNano(0);
         Event event = new Event();
         event.setTitle(title.getText());
         event.setDescription(description.getText());

@@ -1,31 +1,31 @@
 package foodbridge.views.lookups;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
+import java.awt.Dialog;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
 import foodbridge.views.BackBar;
+import foodbridge.views.Dialogs;
+import foodbridge.views.UITheme;
+import foodbridge.views.WindowManager;
 
 /**
- * Shared Swing dialog for the id/name lookup tables: list, add, rename, delete.
- * Each lookup view passes in its LookupController calls.
+ * Shared modern modal dialog for id/name lookup tables (Donation statuses, Event types, Food categories, Units).
  */
 class LookupTableDialog {
-    private final JDialog dialog = new JDialog();
+    private final JDialog dialog;
     private final DefaultTableModel model = new DefaultTableModel(new Object[] { "ID", "Name" }, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
@@ -38,16 +38,22 @@ class LookupTableDialog {
 
     LookupTableDialog(String title, String itemName, Supplier<List<Object[]>> rows, Consumer<String> add,
             BiConsumer<Integer, String> rename, IntConsumer delete) {
+        UITheme.install();
         this.itemName = itemName;
         this.rows = rows;
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        this.dialog = new JDialog(WindowManager.getMainWindow(), "FoodBridge - " + title,
+                Dialog.ModalityType.APPLICATION_MODAL);
 
-        JButton addButton = new JButton("Add");
-        JButton renameButton = new JButton("Rename");
-        JButton deleteButton = new JButton("Delete");
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        UITheme.styleTable(table);
+        table.getColumnModel().getColumn(0).setMaxWidth(64);
+
+        JButton addButton = UITheme.primaryButton("Add");
+        JButton renameButton = UITheme.secondaryButton("Rename");
+        JButton deleteButton = UITheme.dangerButton("Delete");
 
         addButton.addActionListener(e -> {
-            String name = JOptionPane.showInputDialog(dialog, "New " + itemName + " name:");
+            String name = Dialogs.prompt(dialog, "Add " + itemName, "New " + itemName + " name:", "");
             if (name != null) {
                 run(() -> add.accept(name));
             }
@@ -55,7 +61,8 @@ class LookupTableDialog {
         renameButton.addActionListener(e -> {
             int row = selectedRow();
             if (row >= 0) {
-                String name = JOptionPane.showInputDialog(dialog, "New name:", model.getValueAt(row, 1));
+                String name = Dialogs.prompt(dialog, "Rename " + itemName, "New name:",
+                        String.valueOf(model.getValueAt(row, 1)));
                 if (name != null) {
                     run(() -> rename.accept((Integer) model.getValueAt(row, 0), name));
                 }
@@ -63,27 +70,26 @@ class LookupTableDialog {
         });
         deleteButton.addActionListener(e -> {
             int row = selectedRow();
-            if (row >= 0 && JOptionPane.showConfirmDialog(dialog, "Delete '" + model.getValueAt(row, 1) + "'?",
-                    "Confirm", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+            if (row >= 0 && Dialogs.confirm(dialog, "Delete " + itemName,
+                    "Delete '" + model.getValueAt(row, 1) + "'?", "Delete", true)) {
                 run(() -> delete.accept((Integer) model.getValueAt(row, 0)));
             }
         });
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        buttons.add(addButton);
-        buttons.add(renameButton);
-        buttons.add(deleteButton);
 
-        JPanel content = new JPanel(new BorderLayout(8, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(8, 12, 12, 12));
-        content.add(BackBar.create(dialog::dispose), BorderLayout.NORTH);
-        content.add(new JScrollPane(table), BorderLayout.CENTER);
-        content.add(buttons, BorderLayout.SOUTH);
+        JPanel body = new JPanel(new BorderLayout(14, 14));
+        body.setBackground(UITheme.BG_APP);
+        body.setBorder(new EmptyBorder(16, 20, 16, 20));
+        body.add(UITheme.titledCard(title, UITheme.scrollPane(table)), BorderLayout.CENTER);
+        body.add(UITheme.actionBar(deleteButton, renameButton, addButton), BorderLayout.SOUTH);
 
-        dialog.setTitle("FoodBridge - " + title);
-        dialog.setModal(true);
-        dialog.add(content);
-        dialog.setSize(420, 360);
-        dialog.setLocationRelativeTo(null);
+        JPanel content = new JPanel(new BorderLayout());
+        content.setBackground(UITheme.BG_APP);
+        content.add(BackBar.create(dialog::dispose, title), BorderLayout.NORTH);
+        content.add(body, BorderLayout.CENTER);
+
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(content);
+        WindowManager.positionWindow(dialog, 580, 480, 460, 380);
     }
 
     void show() {
@@ -100,7 +106,7 @@ class LookupTableDialog {
             }
             return true;
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(null, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            Dialogs.error(dialog, ex);
             return false;
         }
     }
@@ -108,7 +114,7 @@ class LookupTableDialog {
     private int selectedRow() {
         int row = table.getSelectedRow();
         if (row < 0) {
-            JOptionPane.showMessageDialog(dialog, "Select a " + itemName + " first.");
+            Dialogs.info(dialog, "Selection Required", "Select a " + itemName + " first.");
         }
         return row;
     }
@@ -117,7 +123,7 @@ class LookupTableDialog {
         try {
             action.run();
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(dialog, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            Dialogs.error(dialog, ex);
         }
         reload();
     }

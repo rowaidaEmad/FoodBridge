@@ -8,39 +8,48 @@ import javax.swing.DefaultListModel;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 
 import foodbridge.controllers.AdminController;
 import foodbridge.models.users.Admin;
 import foodbridge.views.ModuleView;
+import foodbridge.views.UITheme;
 
 /**
- * Screen; talks only to AdminController. The logged-in admin's permissions (FoodBridgeColdStart admin module).
+ * Admin permissions management screen; talks only to AdminController (protected by AdminServiceProxy).
  */
 public class AdminPermissionsView extends ModuleView {
     private final AdminController adminController;
     private final Admin admin;
     private final DefaultListModel<String> permissions = new DefaultListModel<>();
     private final JList<String> list = new JList<>(permissions);
-    private final JTextField newPermission = new JTextField(20);
+    private final JTextField newPermission = new JTextField(22);
 
     public AdminPermissionsView(AdminController adminController, Admin admin) {
-        super("FoodBridge - My permissions", 520, 420);
+        super("FoodBridge - My permissions", 680, 500);
         this.adminController = adminController;
         this.admin = admin;
 
-        JPanel add = new JPanel();
-        add.add(new JLabel("Permission"));
-        add.add(newPermission);
-        add.add(button("Add", this::addPermission));
+        UITheme.styleInput(newPermission);
+        UITheme.styleList(list);
 
-        JPanel actions = new JPanel();
-        actions.add(button("Remove selected", this::removePermission));
-        actions.add(button("Refresh", this::refresh));
+        JPanel addRow = new JPanel(new BorderLayout(10, 0));
+        addRow.setOpaque(false);
+        JLabel lbl = new JLabel("Permission name");
+        lbl.setFont(UITheme.FONT_BODY_BOLD);
+        lbl.setForeground(UITheme.TEXT_SECONDARY);
+        addRow.add(lbl, BorderLayout.WEST);
+        addRow.add(newPermission, BorderLayout.CENTER);
+        addRow.add(primaryButton("Add", this::addPermission), BorderLayout.EAST);
 
-        content.add(add, BorderLayout.NORTH);
-        content.add(new JScrollPane(list), BorderLayout.CENTER);
+        JPanel addCard = UITheme.titledCard("Grant Permission (e.g. MANAGE_EVENTS, MANAGE_USERS)", addRow);
+        JPanel listCard = UITheme.titledCard("Assigned Permissions for " + admin.getName(), scroll(list));
+        JPanel actions = UITheme.actionBar(
+                ghostButton("Refresh", this::refresh),
+                dangerButton("Remove selected", this::removePermission));
+
+        content.add(addCard, BorderLayout.NORTH);
+        content.add(listCard, BorderLayout.CENTER);
         content.add(actions, BorderLayout.SOUTH);
     }
 

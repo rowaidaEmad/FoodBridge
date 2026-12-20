@@ -4,9 +4,7 @@ import java.awt.BorderLayout;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-import javax.swing.BorderFactory;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
@@ -15,10 +13,10 @@ import foodbridge.controllers.EventController;
 import foodbridge.models.operations.Event;
 import foodbridge.models.operations.EventRegistration;
 import foodbridge.views.ModuleView;
+import foodbridge.views.UITheme;
 
 /**
- * Screen; talks only to EventController. A volunteer registers for upcoming events and is then
- * notified (Observer) whenever the event changes or is cancelled.
+ * Volunteer event browsing & registration screen; talks only to EventController.
  */
 public class EventRegistrationView extends ModuleView {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -32,20 +30,22 @@ public class EventRegistrationView extends ModuleView {
     private record Data(List<Event> events, List<EventRegistration> mine) { }
 
     public EventRegistrationView(int volunteerId, EventController eventController) {
-        super("FoodBridge - Events", 900, 560);
+        super("FoodBridge - Events", 980, 640);
         this.eventController = eventController;
         this.volunteerId = volunteerId;
 
-        JScrollPane upcoming = new JScrollPane(eventTable);
-        upcoming.setBorder(BorderFactory.createTitledBorder("Upcoming events"));
-        JScrollPane registered = new JScrollPane(table(mine));
-        registered.setBorder(BorderFactory.createTitledBorder("My registrations"));
-        JSplitPane lists = new JSplitPane(JSplitPane.VERTICAL_SPLIT, upcoming, registered);
-        lists.setResizeWeight(0.55);
+        JPanel upcomingCard = UITheme.titledCard("Upcoming Events", scroll(eventTable));
+        JPanel mineCard = UITheme.titledCard("My Registrations", scroll(table(mine)));
 
-        JPanel actions = new JPanel();
-        actions.add(button("Register for selected event", this::register));
-        actions.add(button("Refresh", this::refresh));
+        JSplitPane lists = new JSplitPane(JSplitPane.VERTICAL_SPLIT, upcomingCard, mineCard);
+        lists.setResizeWeight(0.55);
+        lists.setBorder(null);
+        lists.setOpaque(false);
+
+        JPanel actions = UITheme.actionBar(
+                ghostButton("Refresh", this::refresh),
+                primaryButton("Register for selected event", this::register));
+
         content.add(lists, BorderLayout.CENTER);
         content.add(actions, BorderLayout.SOUTH);
     }
@@ -74,12 +74,13 @@ public class EventRegistrationView extends ModuleView {
         if (row < 0) {
             throw new IllegalArgumentException("Select an event first.");
         }
-        int eventId = ((Number) eventTable.getValueAt(row, 0)).intValue();
+        int modelRow = eventTable.convertRowIndexToModel(row);
+        int eventId = ((Number) events.getValueAt(modelRow, 0)).intValue();
         task(() -> {
             eventController.registerVolunteer(eventId, volunteerId);
             return true;
         }, ok -> {
-            message("Registered. You will be notified if this event changes.");
+            message("Registered! You will be notified if this event changes.");
             refresh();
         });
     }

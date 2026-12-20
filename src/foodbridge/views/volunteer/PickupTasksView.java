@@ -6,23 +6,26 @@ import java.awt.GridLayout;
 import java.util.List;
 import java.util.function.IntConsumer;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTable;
+import javax.swing.border.EmptyBorder;
 
 import foodbridge.controllers.PickupController;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.operations.PickupTask;
+import foodbridge.views.BackBar;
+import foodbridge.views.Dialogs;
 import foodbridge.views.SwingSupport;
+import foodbridge.views.UITheme;
 import foodbridge.views.View;
+import foodbridge.views.WindowManager;
 
 /**
- * Screen; talks only to PickupController.
+ * Volunteer pickup tasks screen; talks only to PickupController.
  */
 public class PickupTasksView implements View {
     private static final String ALL_AREAS = "All areas";
@@ -37,11 +40,11 @@ public class PickupTasksView implements View {
             SwingSupport.readOnlyTable("ID", "Items", "Status", "Hours", "Beneficiary");
 
     public PickupTasksView(int volunteerId, PickupController pickupController) {
+        UITheme.install();
         this.volunteerId = volunteerId;
         this.pickupController = pickupController;
 
-        JPanel content = new JPanel(new GridLayout(2, 1, 8, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        UITheme.styleInput(areaFilter);
         areaFilter.addItem(ALL_AREAS);
         pickupController.listAreas().forEach(areaFilter::addItem);
         Area home = pickupController.volunteerArea(volunteerId);
@@ -53,49 +56,57 @@ public class PickupTasksView implements View {
             }
         }
         areaFilter.addActionListener(e -> SwingSupport.attempt(frame, this::refresh));
-        content.add(section("Available tasks", availableTable, availableActions()));
-        content.add(section("My tasks", myTasksTable, myTaskActions()));
+
+        JPanel content = new JPanel(new GridLayout(2, 1, 14, 14));
+        content.setBackground(UITheme.BG_APP);
+        content.setBorder(new EmptyBorder(18, 22, 18, 22));
+        content.add(section("Available Tasks", availableTable, availableActions()));
+        content.add(section("My Tasks", myTasksTable, myTaskActions()));
+
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(UITheme.BG_APP);
+        root.add(BackBar.create(frame::dispose, "Pickup Tasks"), BorderLayout.NORTH);
+        root.add(content, BorderLayout.CENTER);
 
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        frame.add(content);
-        frame.pack();
-        frame.setLocationRelativeTo(null);
+        frame.setContentPane(root);
+        WindowManager.positionWindow(frame, 1000, 680, 800, 540);
     }
 
     @Override
     public void show() {
         SwingSupport.attempt(frame, () -> {
             refresh();
-            frame.setVisible(true);
+            WindowManager.bringToFront(frame);
         });
     }
 
     private JPanel section(String title, JTable table, JPanel actions) {
-        JPanel panel = new JPanel(new BorderLayout(4, 4));
-        panel.setBorder(BorderFactory.createTitledBorder(title));
-        panel.add(SwingSupport.scroll(table, 680, 150), BorderLayout.CENTER);
-        panel.add(actions, BorderLayout.SOUTH);
-        return panel;
+        JPanel card = UITheme.titledCard(title, UITheme.scrollPane(table));
+        card.add(actions, BorderLayout.SOUTH);
+        return card;
     }
 
     private JPanel availableActions() {
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        actions.add(new JLabel("Area:"));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
+        JLabel areaLbl = new JLabel("Area filter:");
+        areaLbl.setFont(UITheme.FONT_BODY_BOLD);
+        areaLbl.setForeground(UITheme.TEXT_SECONDARY);
+        actions.add(areaLbl);
         actions.add(areaFilter);
-        actions.add(actionButton("Accept", availableTable, this::accept));
+        actions.add(actionButton(UITheme.primaryButton("Accept"), availableTable, this::accept));
         return actions;
     }
 
     private JPanel myTaskActions() {
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        actions.add(actionButton("Decline", myTasksTable, id -> pickupController.declineTask(id, volunteerId)));
-        actions.add(actionButton("Picked Up", myTasksTable, id -> pickupController.markPickedUp(id, volunteerId)));
-        actions.add(actionButton("Delivered", myTasksTable, id -> pickupController.markDelivered(id, volunteerId)));
-        return actions;
+        return UITheme.actionBar(
+                actionButton(UITheme.dangerButton("Decline"), myTasksTable, id -> pickupController.declineTask(id, volunteerId)),
+                actionButton(UITheme.secondaryButton("Picked Up"), myTasksTable, id -> pickupController.markPickedUp(id, volunteerId)),
+                actionButton(UITheme.primaryButton("Delivered"), myTasksTable, id -> pickupController.markDelivered(id, volunteerId)));
     }
 
-    private JButton actionButton(String label, JTable table, IntConsumer action) {
-        JButton button = new JButton(label);
+    private JButton actionButton(JButton button, JTable table, IntConsumer action) {
         button.addActionListener(e -> SwingSupport.attempt(frame, () -> {
             action.accept(SwingSupport.selectedId(table));
             refresh();
@@ -105,7 +116,7 @@ public class PickupTasksView implements View {
 
     private void accept(int taskId) {
         if (!pickupController.acceptTask(taskId, volunteerId)) {
-            JOptionPane.showMessageDialog(frame, "This task was already taken.");
+            Dialogs.info(frame, "Task Unavailable", "This task was already taken by another volunteer.");
         }
     }
 

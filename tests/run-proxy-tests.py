@@ -32,6 +32,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-class", default="EventServiceProxyTest", help="Java test class name under tests/")
     parser.add_argument("--module", default="proxy", help="Database name suffix (foodbridge_<module>_test)")
+    parser.add_argument("--gui", action="store_true", help="Pass --gui to the Java test class")
     parser.add_argument("--postgres-bin", type=Path, help="Folder containing initdb, pg_ctl, createdb and psql")
     parser.add_argument("--jdbc-jar", type=Path,
                         default=Path.home() / ".m2/repository/org/postgresql/postgresql/42.7.8/postgresql-42.7.8.jar")
@@ -81,7 +82,8 @@ def main():
                     "DB_USER": "postgres",
                     "DB_PASSWORD": "test-only-password"}
         cp = f"{classes}{os.pathsep}{args.jdbc_jar}"
-        subprocess.run(["java", "-cp", cp, args.test_class], cwd=root, env=java_env, check=True)
+        cmd = ["java", "-cp", cp, args.test_class] + (["--gui"] if args.gui else [])
+        subprocess.run(cmd, cwd=root, env=java_env, check=True)
     finally:
         if started:
             subprocess.run([str(pg / ("pg_ctl" + suffix)), "-D", str(cluster), "-m", "immediate", "stop"],

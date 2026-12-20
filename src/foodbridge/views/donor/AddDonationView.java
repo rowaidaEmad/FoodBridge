@@ -1,24 +1,31 @@
 package foodbridge.views.donor;
 
 import java.awt.BorderLayout;
+import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.GridLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
+import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
+import javax.swing.ListSelectionModel;
+import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
 import foodbridge.controllers.DonationController;
@@ -31,17 +38,20 @@ import foodbridge.models.lookups.Unit;
 import foodbridge.models.users.Donor;
 import foodbridge.views.BackBar;
 import foodbridge.views.DatePicker;
+import foodbridge.views.Dialogs;
+import foodbridge.views.UITheme;
 import foodbridge.views.View;
+import foodbridge.views.WindowManager;
 
 /**
- * Screen; talks only to DonationController. Money tab (amount + method) and Food tab (items).
+ * Modern modal Add Donation screen (Money & Food tabs); talks only to DonationController.
  */
 public class AddDonationView implements View {
-    private DonationController donationController;
+    private final DonationController donationController;
     private final Donor donor;
-    private final JDialog dialog = new JDialog();
+    private final JDialog dialog;
 
-    private final JTextField amountField = new JTextField(12);
+    private final JTextField amountField = new JTextField(14);
     private final JComboBox<String> methodBox = new JComboBox<>(MoneyDonation.METHODS.toArray(new String[0]));
 
     private final List<FoodItem> items = new ArrayList<>();
@@ -53,49 +63,60 @@ public class AddDonationView implements View {
         }
     };
     private final JTable itemsTable = new JTable(itemsModel);
-    private final JTextField itemName = new JTextField(10);
-    private final JTextField itemQuantity = new JTextField(5);
+    private final JTextField itemName = new JTextField(12);
+    private final JTextField itemQuantity = new JTextField(6);
     private final JComboBox<Unit> itemUnit = new JComboBox<>();
     private final JComboBox<FoodCategory> itemCategory = new JComboBox<>();
-    private final JTextField itemAllergens = new JTextField(8);
+    private final JTextField itemAllergens = new JTextField(10);
     private final DatePicker itemExpiry = new DatePicker();
     private final DatePicker expiryField = new DatePicker();
     private final JComboBox<Area> areaBox = new JComboBox<>();
-    private final JTextField pickupField = new JTextField(14);
+    private final JTextField pickupField = new JTextField(16);
 
     public AddDonationView(DonationController donationController, Donor donor) {
+        UITheme.install();
         this.donationController = donationController;
         this.donor = donor;
-        // Food that is already expired can't be donated.
+        this.dialog = new JDialog(WindowManager.getMainWindow(), "FoodBridge - Add donation",
+                Dialog.ModalityType.APPLICATION_MODAL);
+
         itemExpiry.setMinDate(LocalDate.now());
         expiryField.setMinDate(LocalDate.now());
+        itemsTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        UITheme.styleTable(itemsTable);
 
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Money", moneyPanel());
-        tabs.addTab("Food", foodPanel());
+        UITheme.styleTabs(tabs);
+        tabs.addTab("Money Donation", moneyPanel());
+        tabs.addTab("Food Donation", foodPanel());
 
-        JPanel page = new JPanel(new BorderLayout(4, 4));
-        page.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
-        page.add(BackBar.create(dialog::dispose), BorderLayout.NORTH);
-        page.add(tabs, BorderLayout.CENTER);
+        JPanel body = new JPanel(new BorderLayout());
+        body.setBackground(UITheme.BG_APP);
+        body.setBorder(new EmptyBorder(16, 20, 16, 20));
+        body.add(tabs, BorderLayout.CENTER);
 
-        dialog.setTitle("FoodBridge - Add donation");
-        dialog.setModal(true);
-        dialog.add(page);
-        dialog.setSize(860, 520);
-        dialog.setLocationRelativeTo(null);
+        JPanel page = new JPanel(new BorderLayout());
+        page.setBackground(UITheme.BG_APP);
+        page.add(BackBar.create(dialog::dispose, "Add Donation"), BorderLayout.NORTH);
+        page.add(body, BorderLayout.CENTER);
+
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(page);
+        WindowManager.positionWindow(dialog, 960, 620, 820, 520);
     }
 
     @Override
     public void show() {
         try {
+            itemUnit.removeAllItems();
+            itemCategory.removeAllItems();
+            areaBox.removeAllItems();
             for (Unit u : donationController.listUnits()) {
                 itemUnit.addItem(u);
             }
             for (FoodCategory c : donationController.listFoodCategories()) {
                 itemCategory.addItem(c);
             }
-            // Volunteers see pickup tasks by area, so default to the area the donor lives in.
             for (Area a : donationController.listAreas()) {
                 areaBox.addItem(a);
                 if (donor.getArea() != null && donor.getArea().getId() == a.getId()) {
@@ -103,20 +124,22 @@ public class AddDonationView implements View {
                 }
             }
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Cannot Load Form", ex.getMessage());
             return;
         }
         dialog.setVisible(true);
     }
 
     private JPanel moneyPanel() {
-        JPanel form = new JPanel(new GridLayout(2, 2, 8, 8));
-        form.add(new JLabel("Amount:"));
-        form.add(amountField);
-        form.add(new JLabel("Payment method:"));
-        form.add(methodBox);
+        UITheme.styleInput(amountField);
+        UITheme.styleInput(methodBox);
 
-        JButton save = new JButton("Save money donation");
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setOpaque(false);
+        addRow(form, 0, "Amount", amountField);
+        addRow(form, 1, "Payment method", methodBox);
+
+        JButton save = UITheme.primaryButton("Save money donation");
         save.addActionListener(e -> {
             try {
                 DonationDetails details = new DonationDetails();
@@ -124,61 +147,74 @@ public class AddDonationView implements View {
                 details.setAmount(new BigDecimal(amountField.getText().trim()));
                 details.setMethod((String) methodBox.getSelectedItem());
                 int id = donationController.createDonation("money", details);
-                JOptionPane.showMessageDialog(dialog,
-                        "Money donation #" + id + " saved (Posted, unpaid).\nPay it from 'My donations'.");
+                Dialogs.success(dialog, "Donation Saved",
+                        "Money donation #" + id + " saved (Posted, unpaid).\nYou can pay it from 'My donations'.");
                 dialog.dispose();
             } catch (NumberFormatException ex) {
-                showError("Enter a valid amount, e.g. 500");
+                Dialogs.error(dialog, "Invalid Amount", "Enter a valid amount, e.g. 500.");
             } catch (RuntimeException ex) {
-                showError(ex.getMessage());
+                Dialogs.error(dialog, "Cannot Save", ex.getMessage());
             }
         });
 
-        JPanel panel = new JPanel(new BorderLayout(8, 8));
-        panel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-        panel.add(form, BorderLayout.NORTH);
-        panel.add(right(save), BorderLayout.SOUTH);
-        return panel;
+        JPanel card = UITheme.titledCard("Monetary Contribution", form);
+        card.add(UITheme.actionBar(save), BorderLayout.SOUTH);
+
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.setBackground(UITheme.BG_APP);
+        wrap.setBorder(new EmptyBorder(14, 0, 0, 0));
+        wrap.add(card, BorderLayout.NORTH);
+        return wrap;
     }
 
     private JPanel foodPanel() {
         itemUnit.setRenderer(nameRenderer());
         itemCategory.setRenderer(nameRenderer());
+        UITheme.styleInput(itemName);
+        UITheme.styleInput(itemQuantity);
+        UITheme.styleInput(itemUnit);
+        UITheme.styleInput(itemCategory);
+        UITheme.styleInput(itemAllergens);
+        UITheme.styleInput(areaBox);
+        UITheme.styleInput(pickupField);
 
-        // Two rows so every field and the Add button fit in the window width.
-        JPanel firstRow = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        firstRow.add(new JLabel("Name"));
-        firstRow.add(itemName);
-        firstRow.add(new JLabel("Qty"));
-        firstRow.add(itemQuantity);
-        firstRow.add(new JLabel("Unit"));
-        firstRow.add(itemUnit);
-        firstRow.add(new JLabel("Category"));
-        firstRow.add(itemCategory);
+        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        row1.setOpaque(false);
+        row1.add(boldLabel("Item"));
+        row1.add(itemName);
+        row1.add(boldLabel("Qty"));
+        row1.add(itemQuantity);
+        row1.add(boldLabel("Unit"));
+        row1.add(itemUnit);
+        row1.add(boldLabel("Category"));
+        row1.add(itemCategory);
 
-        JButton addItem = new JButton("Add item");
+        JButton addItem = UITheme.secondaryButton("Add item");
         addItem.addActionListener(e -> onAddItem());
-        JPanel secondRow = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        secondRow.add(new JLabel("Allergens"));
-        secondRow.add(itemAllergens);
-        secondRow.add(new JLabel("Expiry"));
-        secondRow.add(itemExpiry);
-        secondRow.add(addItem);
+        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        row2.setOpaque(false);
+        row2.add(boldLabel("Allergens"));
+        row2.add(itemAllergens);
+        row2.add(boldLabel("Expiry"));
+        row2.add(itemExpiry);
+        row2.add(addItem);
 
-        JPanel itemRow = new JPanel(new GridLayout(2, 1));
-        itemRow.setBorder(BorderFactory.createTitledBorder("New item"));
-        itemRow.add(firstRow);
-        itemRow.add(secondRow);
+        JPanel itemInputs = new JPanel(new BorderLayout(4, 4));
+        itemInputs.setOpaque(false);
+        itemInputs.add(row1, BorderLayout.NORTH);
+        itemInputs.add(row2, BorderLayout.SOUTH);
+        JPanel itemCard = UITheme.titledCard("Add Food Item", itemInputs);
 
-        JPanel donationRow = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        donationRow.add(new JLabel("Donation expiry:"));
-        donationRow.add(expiryField);
-        donationRow.add(new JLabel("Pickup area:"));
-        donationRow.add(areaBox);
-        donationRow.add(new JLabel("Pickup window:"));
-        donationRow.add(pickupField);
+        JPanel pickupRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        pickupRow.setOpaque(false);
+        pickupRow.add(boldLabel("Donation expiry"));
+        pickupRow.add(expiryField);
+        pickupRow.add(boldLabel("Pickup area"));
+        pickupRow.add(areaBox);
+        pickupRow.add(boldLabel("Pickup window"));
+        pickupRow.add(pickupField);
 
-        JButton removeItem = new JButton("Remove selected item");
+        JButton removeItem = UITheme.dangerButton("Remove selected item");
         removeItem.addActionListener(e -> {
             int row = itemsTable.getSelectedRow();
             if (row >= 0) {
@@ -186,20 +222,18 @@ public class AddDonationView implements View {
                 itemsModel.removeRow(row);
             }
         });
-        JButton save = new JButton("Save food donation");
+        JButton save = UITheme.primaryButton("Save food donation");
         save.addActionListener(e -> onSaveFood());
 
-        JPanel bottom = new JPanel(new BorderLayout());
-        bottom.add(donationRow, BorderLayout.NORTH);
-        JPanel buttons = right(removeItem);
-        buttons.add(save);
-        bottom.add(buttons, BorderLayout.SOUTH);
+        JPanel bottomCard = UITheme.titledCard("Pickup Details", pickupRow);
+        bottomCard.add(UITheme.actionBar(removeItem, save), BorderLayout.SOUTH);
 
-        JPanel panel = new JPanel(new BorderLayout(8, 8));
-        panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        panel.add(itemRow, BorderLayout.NORTH);
-        panel.add(new JScrollPane(itemsTable), BorderLayout.CENTER);
-        panel.add(bottom, BorderLayout.SOUTH);
+        JPanel panel = new JPanel(new BorderLayout(12, 12));
+        panel.setBackground(UITheme.BG_APP);
+        panel.setBorder(new EmptyBorder(12, 0, 0, 0));
+        panel.add(itemCard, BorderLayout.NORTH);
+        panel.add(UITheme.titledCard("Items in Donation", UITheme.scrollPane(itemsTable)), BorderLayout.CENTER);
+        panel.add(bottomCard, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -220,15 +254,15 @@ public class AddDonationView implements View {
             itemAllergens.setText("");
             itemExpiry.setDate(null);
         } catch (NumberFormatException ex) {
-            showError("Enter a valid quantity, e.g. 10");
+            Dialogs.error(dialog, "Invalid Quantity", "Enter a valid quantity, e.g. 10.");
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Cannot Add Item", ex.getMessage());
         }
     }
 
     private void onSaveFood() {
         if (items.isEmpty()) {
-            showError("Add at least one item.");
+            Dialogs.error(dialog, "No Items", "Add at least one food item before saving.");
             return;
         }
         try {
@@ -239,32 +273,47 @@ public class AddDonationView implements View {
             details.setArea((Area) areaBox.getSelectedItem());
             details.setPickupWindow(pickupField.getText().isBlank() ? null : pickupField.getText().trim());
             int id = donationController.createDonation("food", details);
-            JOptionPane.showMessageDialog(dialog, "Food donation #" + id + " saved with " + items.size() + " item(s).");
+            Dialogs.success(dialog, "Donation Saved",
+                    "Food donation #" + id + " saved with " + items.size() + " item(s).");
             dialog.dispose();
         } catch (RuntimeException ex) {
-            showError(ex.getMessage());
+            Dialogs.error(dialog, "Cannot Save", ex.getMessage());
         }
     }
 
-    private static javax.swing.ListCellRenderer<Object> nameRenderer() {
-        return new javax.swing.DefaultListCellRenderer() {
+    private static JLabel boldLabel(String text) {
+        JLabel lbl = new JLabel(text);
+        lbl.setFont(UITheme.FONT_BODY_BOLD);
+        lbl.setForeground(UITheme.TEXT_SECONDARY);
+        return lbl;
+    }
+
+    private static void addRow(JPanel panel, int row, String label, JComponent input) {
+        GridBagConstraints lc = new GridBagConstraints();
+        lc.gridx = 0;
+        lc.gridy = row;
+        lc.anchor = GridBagConstraints.WEST;
+        lc.insets = new Insets(6, 0, 6, 14);
+        panel.add(boldLabel(label), lc);
+
+        GridBagConstraints ic = new GridBagConstraints();
+        ic.gridx = 1;
+        ic.gridy = row;
+        ic.weightx = 1.0;
+        ic.fill = GridBagConstraints.HORIZONTAL;
+        ic.insets = new Insets(6, 0, 6, 0);
+        panel.add(input, ic);
+    }
+
+    private static ListCellRenderer<Object> nameRenderer() {
+        return new DefaultListCellRenderer() {
             @Override
-            public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value,
+            public java.awt.Component getListCellRendererComponent(JList<?> list, Object value,
                     int index, boolean selected, boolean focus) {
                 Object label = value instanceof Unit u ? u.getName()
                         : value instanceof FoodCategory c ? c.getName() : value;
                 return super.getListCellRendererComponent(list, label, index, selected, focus);
             }
         };
-    }
-
-    private static JPanel right(JButton button) {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        panel.add(button);
-        return panel;
-    }
-
-    private void showError(String message) {
-        JOptionPane.showMessageDialog(dialog, message, "Cannot save", JOptionPane.ERROR_MESSAGE);
     }
 }

@@ -7,32 +7,32 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 
-import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
 /**
- * Small helpers shared by the Swing screens.
+ * Shared Swing helpers with consistent modern styling and centered error dialogs.
  */
 public final class SwingSupport {
     private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final int ID_COLUMN_WIDTH = 50;
+    private static final int ID_COLUMN_WIDTH = 64;
 
     private SwingSupport() {
     }
 
-    /** Runs a screen action and shows any failure in a dialog. */
+    /** Runs a screen action and shows any failure in a parent-centered dialog. */
     public static void attempt(Component parent, Runnable action) {
         try {
             action.run();
         } catch (RuntimeException e) {
-            JOptionPane.showMessageDialog(parent, e.getMessage(), "Could not complete", JOptionPane.ERROR_MESSAGE);
+            Dialogs.error(parent, e);
         }
     }
 
     public static JTable readOnlyTable(String... columns) {
+        UITheme.install();
         JTable table = new JTable(new DefaultTableModel(columns, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -40,15 +40,17 @@ public final class SwingSupport {
             }
         });
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        if ("ID".equals(columns[0])) {
+        table.setAutoCreateRowSorter(true);
+        UITheme.styleTable(table);
+        if (columns.length > 0 && "ID".equals(columns[0])) {
             table.getColumnModel().getColumn(0).setMaxWidth(ID_COLUMN_WIDTH);
+            table.getColumnModel().getColumn(0).setPreferredWidth(54);
         }
         return table;
     }
 
     public static JScrollPane scroll(JTable table, int width, int height) {
-        JScrollPane pane = new JScrollPane(table);
+        JScrollPane pane = UITheme.scrollPane(table);
         pane.setPreferredSize(new Dimension(width, height));
         return pane;
     }
@@ -59,13 +61,14 @@ public final class SwingSupport {
         rows.forEach(model::addRow);
     }
 
-    /** The id in the first column of the selected row. */
+    /** The id in the first column of the selected row (handles row sorters safely). */
     public static int selectedId(JTable table) {
         int row = table.getSelectedRow();
         if (row < 0) {
             throw new IllegalStateException("Select a row first.");
         }
-        return (Integer) table.getValueAt(row, 0);
+        int modelRow = table.convertRowIndexToModel(row);
+        return ((Number) table.getModel().getValueAt(modelRow, 0)).intValue();
     }
 
     public static double parseHours(String text) {
