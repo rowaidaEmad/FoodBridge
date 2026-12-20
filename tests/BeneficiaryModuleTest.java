@@ -96,6 +96,11 @@ public class BeneficiaryModuleTest {
         check(self.listMyRequests().size()==2,"Profile edit retains request foreign keys");
         rejects(IllegalArgumentException.class,() -> self.updateProfile(0,"bad"),"Invalid household rejected");
         ReportController reports=new ReportController(adminSession);
+        new AdminRepository().removePermission(admin.getId(), "VIEW_REPORTS");
+        rejects(SecurityException.class, () -> reports.generate(ReportController.ReportType.IMPACT,today,today),
+                "Admin without VIEW_REPORTS cannot generate reports");
+        new AdminRepository().addPermission(admin.getId(), "VIEW_REPORTS");
+        ReportTemplateTest.run(reports, b1.getId(), today);
         ImpactReport report=reports.generateReport(today,today);
         check(report.getDeliveryCount()==3,"Inclusive date range includes both endpoints");
         check(report.getFamiliesServed()==2,"Households counted once despite repeat deliveries");

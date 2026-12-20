@@ -126,6 +126,14 @@ public class BeneficiaryGuiSmokeTest {
             awaitReady("FoodBridge - Impact report","Generate report");
             SwingUtilities.invokeAndWait(() -> check(components(frame("FoodBridge - Impact report"),JLabel.class).stream().anyMatch(l -> l.getText()!=null && l.getText().contains("Households served: 2")),"Report GUI displays computed totals"));
             capture("FoodBridge - Impact report","impact.png");
+            String title = "FoodBridge - Impact report";
+            for (ReportController.ReportType type : ReportController.ReportType.values()) {
+                SwingUtilities.invokeAndWait(() -> components(frame(title), JComboBox.class).get(0).setSelectedItem(type));
+                awaitReady(title, "Generate report");
+                SwingUtilities.invokeAndWait(() -> check(components(frame(title), JLabel.class).stream()
+                        .anyMatch(label -> label.getText() != null && label.getText().startsWith(type.toString())),
+                        "Loaded report: " + type));
+            }
             check(errors.isEmpty(),"No GUI error dialogs: "+errors);
             System.out.println("PASS: "+checks+" Swing GUI checks.");
         } finally {
