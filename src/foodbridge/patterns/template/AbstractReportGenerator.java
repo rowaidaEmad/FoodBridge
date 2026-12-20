@@ -37,6 +37,10 @@ public abstract class AbstractReportGenerator<T, S> {
     // Optional hook for notes specific to a report.
     protected String getFooter() { return ""; }
 
+    protected static boolean inPeriod(LocalDate date, LocalDate start, LocalDate end) {
+        return !date.isBefore(start) && !date.isAfter(end);
+    }
+
     protected static String percentage(int count, int total) {
         return total == 0 ? "—" : String.format(Locale.ROOT, "%.1f%%", 100.0 * count / total);
     }
