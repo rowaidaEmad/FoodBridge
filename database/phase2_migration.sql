@@ -13,4 +13,10 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at DESC, id DESC);
 
+-- Communication Adapter columns (from database/phase2_communication.sql)
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'IN_APP';
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS subject VARCHAR(200);
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(20) NOT NULL DEFAULT 'SENT';
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS external_reference VARCHAR(150);
+
 COMMIT;

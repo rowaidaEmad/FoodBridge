@@ -38,4 +38,9 @@ ALTER TABLE pickup_tasks ADD COLUMN IF NOT EXISTS required_skill VARCHAR(100);
 -- Phase 2: Command Pattern audit log
 CREATE TABLE IF NOT EXISTS audit_logs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,actor_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,command_name VARCHAR(100) NOT NULL,description TEXT NOT NULL,status VARCHAR(20) NOT NULL CHECK(status IN ('EXECUTE','UNDO')),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC,id DESC);
+-- Phase 2: Communication Adapter columns
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'IN_APP';
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS subject VARCHAR(200);
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(20) NOT NULL DEFAULT 'SENT';
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS external_reference VARCHAR(150);
 COMMIT;
