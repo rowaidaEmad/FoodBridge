@@ -9,6 +9,7 @@ import foodbridge.models.enums.PickupTaskStatus;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.users.Beneficiary;
 import foodbridge.models.users.Volunteer;
+import foodbridge.patterns.state.PickupTaskState;
 
 /**
  * Core domain. A Volunteer picks up a FoodDonation and delivers it to a Beneficiary.
@@ -23,6 +24,7 @@ public class PickupTask {
     private LocalDateTime pickupTime;
     private LocalDateTime deliveryTime;
     private PickupTaskStatus status = PickupTaskStatus.PENDING;
+    private PickupTaskState state = PickupTaskState.of(status);
     private double hoursSpent;
     private String requiredSkill;
     private String itemsSummary;
@@ -31,34 +33,29 @@ public class PickupTask {
     public PickupTask() {
     }
 
-    public boolean assign(Volunteer v) {
-        if (status != PickupTaskStatus.PENDING) {
-            return false;
-        }
-        volunteer = v;
-        status = PickupTaskStatus.ASSIGNED;
-        return true;
+    public boolean canBeAssigned() {
+        return state.canAssign();
+    }
+
+    public void assign(Volunteer v) {
+        state.assign(this, v);
+    }
+
+    public void decline() {
+        state.decline(this);
     }
 
     public void markPickedUp() {
-        if (status != PickupTaskStatus.ASSIGNED) {
-            throw new IllegalStateException("Only an assigned task can be picked up.");
-        }
-        pickupTime = LocalDateTime.now();
-        status = PickupTaskStatus.PICKED_UP;
+        state.pickUp(this);
     }
 
     public Distribution markDelivered() {
-        if (status != PickupTaskStatus.PICKED_UP) {
-            throw new IllegalStateException("Only a picked up task can be delivered.");
-        }
-        if (beneficiary == null) {
-            throw new IllegalStateException("This task has no beneficiary to deliver to.");
-        }
-        deliveryTime = LocalDateTime.now();
-        status = PickupTaskStatus.DELIVERED;
-        hoursSpent = calculateHours();
+        state.deliver(this);
         return new Distribution(donation, beneficiary, volunteer, LocalDate.now());
+    }
+
+    public void cancel() {
+        state.cancel(this);
     }
 
     public double calculateHours() {
@@ -122,6 +119,7 @@ public class PickupTask {
 
     public void setStatus(PickupTaskStatus status) {
         this.status = status;
+        state = PickupTaskState.of(status);
     }
 
     public double getHoursSpent() {
