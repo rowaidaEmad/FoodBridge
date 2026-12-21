@@ -20,9 +20,9 @@ import foodbridge.views.UITheme;
 
 /**
  * Admin broadcast screen (H-04): send to a role, an event's volunteers or a public social post, over
- * In-App / Email / SMS / Social, and see the delivery log. Talks only to NotificationController.
+ * In-App / Email / SMS / Social, and see the delivery log. Talks only to NotificationController
+ * (protected by AccessGuard SEND_BROADCASTS).
  */
-// TODO N-02: guard with SEND_BROADCASTS via Nader's proxy
 public class BroadcastView extends ModuleView {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 

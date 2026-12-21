@@ -7,6 +7,7 @@ import java.util.Set;
 import foodbridge.controllers.AuthController;
 import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.users.Admin;
+import foodbridge.models.users.Beneficiary;
 import foodbridge.models.users.User;
 import foodbridge.models.users.Volunteer;
 
@@ -80,6 +81,38 @@ public class AccessGuard {
             requireAdminPermission(adminPermissions);
             return;
         }
-        throw new SecurityException("Access denied: you can only manage your own event registrations.");
+        throw new SecurityException("Access denied: you can only manage your own volunteer records.");
+    }
+
+    public Beneficiary requireActiveBeneficiary() {
+        User current = requireActiveUser();
+        if (!(current instanceof Beneficiary beneficiary)) {
+            throw new SecurityException("Access denied: beneficiary account required.");
+        }
+        return beneficiary;
+    }
+
+    public void requireSelfBeneficiaryOrAdmin(int beneficiaryId, AdminPermission... adminPermissions) {
+        User current = requireActiveUser();
+        if (current instanceof Beneficiary && current.getId() == beneficiaryId) {
+            return;
+        }
+        if (current instanceof Admin) {
+            requireAdminPermission(adminPermissions);
+            return;
+        }
+        throw new SecurityException("Access denied: you can only access your own beneficiary records.");
+    }
+
+    public void requireBeneficiaryOrAdminPermission(AdminPermission... adminPermissions) {
+        User current = requireActiveUser();
+        if (current instanceof Beneficiary) {
+            return;
+        }
+        if (current instanceof Admin) {
+            requireAdminPermission(adminPermissions);
+            return;
+        }
+        throw new SecurityException("Access is restricted to beneficiaries and authorized admins.");
     }
 }

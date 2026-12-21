@@ -71,12 +71,13 @@ import foodbridge.views.volunteer.VolunteerPanelView;
 public class HomeView implements View {
     private final JFrame frame = new JFrame("FoodBridge - Home");
     private final int userId;
-    private final NotificationController notificationController = new NotificationController();
+    private final NotificationController notificationController;
     private final UITheme.BadgeSidebarButton notificationsBtn;
 
     public HomeView(User user, AuthController authController, LoginView loginView) {
         UITheme.install();
         this.userId = user.getId();
+        this.notificationController = new NotificationController(authController);
 
         // ---- Left Sidebar ---------------------------------------------------------------------
         JPanel sidebar = new JPanel();
@@ -173,8 +174,8 @@ public class HomeView implements View {
             JPanel volGrid = cardsGrid(2);
             volGrid.add(dialogTile("V", UITheme.WARNING_SOFT, UITheme.WARNING, "Volunteer panel", false,
                     () -> WindowManager.openSingleton("volunteer-panel",
-                            () -> new VolunteerPanelView(user.getId(), new VolunteerController(),
-                                    new PickupController(), new EventController(authController),
+                            () -> new VolunteerPanelView(user.getId(), new VolunteerController(authController),
+                                    new PickupController(authController), new EventController(authController),
                                     notificationController))));
             workspace.add(section("Volunteer Workspace", volGrid));
             workspace.add(Box.createVerticalStrut(20));
@@ -217,7 +218,8 @@ public class HomeView implements View {
                     () -> new ManageEventsView(new EventController(authController), commandInvoker)));
             coreGrid.add(dialogTile("V", UITheme.WARNING_SOFT, UITheme.WARNING, "Assign volunteers", false,
                     () -> WindowManager.openSingleton("assign-volunteers",
-                            () -> new VolunteerAssignmentView(new VolunteerController(), new PickupController(),
+                            () -> new VolunteerAssignmentView(new VolunteerController(authController),
+                                    new PickupController(authController),
                                     new EventController(authController), commandInvoker))));
             coreGrid.add(moduleTile("B", UITheme.SUCCESS_SOFT, UITheme.SUCCESS, "Manage beneficiaries", false,
                     () -> new ManageBeneficiariesView(beneficiaries)));

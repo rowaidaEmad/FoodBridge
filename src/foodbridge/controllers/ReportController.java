@@ -6,21 +6,23 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.operations.Distribution;
 import foodbridge.models.operations.ImpactReport;
-import foodbridge.models.users.Admin;
-import foodbridge.models.users.User;
 import foodbridge.models.users.Volunteer;
+import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.DistributionRepository;
 
-/** Admin reports derived from persisted distributions over an inclusive date range. */
+/** Admin reports derived from persisted distributions over an inclusive date range (requires VIEW_REPORTS). */
 public class ReportController {
-    private final AuthController auth;
+    private final AccessGuard guard;
     private final DistributionRepository distributionRepository;
-    public ReportController() { this(new AuthController()); }
+
     public ReportController(AuthController auth) { this(auth,new DistributionRepository()); }
     public ReportController(AuthController auth,DistributionRepository distributions) {
-        this.auth=Objects.requireNonNull(auth); this.distributionRepository=Objects.requireNonNull(distributions);
+        this.guard=new AccessGuard(Objects.requireNonNull(auth), AdminOperationsFactory.create());
+        this.distributionRepository=Objects.requireNonNull(distributions);
     }
     /** Compatibility entry point: period format is yyyy-MM-dd..yyyy-MM-dd. */
     public ImpactReport generateReport(String period) {
@@ -29,8 +31,7 @@ public class ReportController {
         return generateReport(LocalDate.parse(dates[0].trim()),LocalDate.parse(dates[1].trim()));
     }
     public ImpactReport generateReport(LocalDate start,LocalDate end) {
-        User user=auth.getCurrentUser();
-        if(!(user instanceof Admin) || !user.isActive()) throw new SecurityException("Only logged-in admins can view impact reports.");
+        guard.requireAdminPermission(AdminPermission.VIEW_REPORTS);
         if(start==null || end==null || start.isAfter(end)) throw new IllegalArgumentException("Start date must be on or before the end date.");
         var distributions=distributionRepository.findBetween(start,end);
         Set<Integer> households=new HashSet<>();
