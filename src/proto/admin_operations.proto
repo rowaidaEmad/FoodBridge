@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package foodbridge.remote;
+
+option java_multiple_files = true;
+option java_package = "foodbridge.patterns.proxy.remote.grpc";
+option java_outer_classname = "AdminOperationsProto";
+
+service AdminOperationsRpc {
+  rpc IsAdmin (AdminIdRequest) returns (BoolReply);
+  rpc GetPermissions (AdminIdRequest) returns (PermissionsReply);
+  rpc HasPermission (PermissionRequest) returns (BoolReply);
+  rpc AddPermission (PermissionRequest) returns (BoolReply);
+  rpc RemovePermission (PermissionRequest) returns (BoolReply);
+  rpc GetPermissionCount (AdminIdRequest) returns (IntReply);
+  rpc HasAnyPermission (PermissionsCheckRequest) returns (BoolReply);
+}
+
+message AdminIdRequest {
+  int32 admin_id = 1;
+}
+
+message PermissionRequest {
+  int32 admin_id = 1;
+  string permission = 2;
+}
+
+message PermissionsCheckRequest {
+  int32 admin_id = 1;
+  repeated string permissions = 2;
+}
+
+message BoolReply {
+  bool value = 1;
+}
+
+message IntReply {
+  int32 value = 1;
+}
+
+message PermissionsReply {
+  repeated string permissions = 1;
+}
