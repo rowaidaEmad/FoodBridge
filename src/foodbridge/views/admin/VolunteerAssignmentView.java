@@ -12,6 +12,7 @@ import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.border.EmptyBorder;
 
@@ -82,7 +83,18 @@ public class VolunteerAssignmentView implements View {
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(UITheme.BG_APP);
         root.add(BackBar.create(frame::dispose, "Assign Volunteers"), BorderLayout.NORTH);
-        root.add(body, BorderLayout.CENTER);
+        PickupOversightPanel oversight = new PickupOversightPanel(volunteerController, pickupController);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Matching", body);
+        tabs.addTab("All pickup tasks", oversight);
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedComponent() == oversight) {
+                oversight.refresh();
+            } else {
+                loadTargets();
+            }
+        });
+        root.add(tabs, BorderLayout.CENTER);
 
         targetBox.addActionListener(e -> SwingSupport.attempt(frame, this::onTargetChanged));
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -92,11 +104,11 @@ public class VolunteerAssignmentView implements View {
 
     @Override
     public void show() {
-        SwingSupport.attempt(frame, () -> {
-            strategyBox.setModel(new DefaultComboBoxModel<>(volunteerController.strategyNames().toArray(new String[0])));
+        WindowManager.bringToFront(frame);
+        syncHistoryButtons();
+        SwingSupport.load(frame, volunteerController::strategyNames, names -> {
+            strategyBox.setModel(new DefaultComboBoxModel<>(names.toArray(new String[0])));
             loadTargets();
-            syncHistoryButtons();
-            WindowManager.bringToFront(frame);
         });
     }
 
@@ -138,13 +150,19 @@ public class VolunteerAssignmentView implements View {
     }
 
     private void loadTargets() {
+        SwingSupport.load(frame, this::openTargets, targets -> {
+            targetBox.setModel(new DefaultComboBoxModel<>(targets.toArray(new Target[0])));
+            onTargetChanged();
+        });
+    }
+
+    private List<Target> openTargets() {
         List<Target> targets = new ArrayList<>();
         pickupController.listTasks().forEach(task -> targets.add(
                 new Target(task.getId(), "Task #" + task.getId() + ": " + task.getItemsSummary(), false)));
         eventController.listEvents().forEach(event -> targets.add(
                 new Target(event.getId(), "Event: " + event.getTitle(), true)));
-        targetBox.setModel(new DefaultComboBoxModel<>(targets.toArray(new Target[0])));
-        onTargetChanged();
+        return targets;
     }
 
     private void onTargetChanged() {
@@ -159,9 +177,12 @@ public class VolunteerAssignmentView implements View {
     private void findVolunteers() {
         Target target = selectedTarget();
         String strategy = (String) strategyBox.getSelectedItem();
-        List<Volunteer> ranked = target.isEvent()
+        SwingSupport.load(frame, () -> target.isEvent()
                 ? volunteerController.rankForEvent(target.id(), strategy)
-                : volunteerController.rankForTask(target.id(), strategy);
+                : volunteerController.rankForTask(target.id(), strategy), this::showRanked);
+    }
+
+    private void showRanked(List<Volunteer> ranked) {
         List<Object[]> rows = new ArrayList<>();
         for (Volunteer volunteer : ranked) {
             rows.add(new Object[] { volunteer.getId(), rows.size() + 1, volunteer.getName(),
@@ -174,26 +195,34 @@ public class VolunteerAssignmentView implements View {
     private void assign() {
         Target target = selectedTarget();
         int volunteerId = SwingSupport.selectedId(rankedTable);
-        if (target.isEvent()) {
-            eventController.registerVolunteer(target.id(), volunteerId);
-            refreshRegistrations();
-        } else {
-            invoker.execute(new AssignVolunteerCommand(pickupController, target.id(), volunteerId));
-            loadTargets();
-        }
-        syncHistoryButtons();
-        Dialogs.success(frame, "Assigned", "Volunteer assigned successfully.");
+        SwingSupport.run(frame, () -> {
+            if (target.isEvent()) {
+                eventController.registerVolunteer(target.id(), volunteerId);
+            } else {
+                invoker.execute(new AssignVolunteerCommand(pickupController, target.id(), volunteerId));
+            }
+        }, () -> {
+            if (target.isEvent()) {
+                refreshRegistrations();
+            } else {
+                loadTargets();
+            }
+            syncHistoryButtons();
+            Dialogs.success(frame, "Assigned", "Volunteer assigned successfully.");
+        });
     }
 
     private void markAttended() {
         int registrationId = SwingSupport.selectedId(registrationsTable);
         String hours = Dialogs.prompt(frame, "Mark Attendance", "Hours attended:", "2.0");
         if (hours != null) {
-            invoker.execute(new MarkAttendanceCommand(
-                    eventController, registrationId, EventRegistration.ATTENDED, SwingSupport.parseHours(hours)));
-            refreshRegistrations();
-            syncHistoryButtons();
-            Dialogs.success(frame, "Attendance Recorded", "Hours credited to volunteer.");
+            double attended = SwingSupport.parseHours(hours);
+            SwingSupport.run(frame, () -> invoker.execute(new MarkAttendanceCommand(
+                    eventController, registrationId, EventRegistration.ATTENDED, attended)), () -> {
+                refreshRegistrations();
+                syncHistoryButtons();
+                Dialogs.success(frame, "Attendance Recorded", "Hours credited to volunteer.");
+            });
         }
     }
 
@@ -201,17 +230,20 @@ public class VolunteerAssignmentView implements View {
         Target target = selectedTarget();
         String message = Dialogs.prompt(frame, "Announce Update", "Message for registered volunteers:", "");
         if (message != null) {
-            invoker.execute(new AnnounceEventCommand(eventController, target.id(), target.label(), message));
-            syncHistoryButtons();
-            Dialogs.success(frame, "Announcement Sent", "Registered volunteers were notified.");
+            SwingSupport.run(frame, () -> invoker.execute(
+                    new AnnounceEventCommand(eventController, target.id(), target.label(), message)), () -> {
+                syncHistoryButtons();
+                Dialogs.success(frame, "Announcement Sent", "Registered volunteers were notified.");
+            });
         }
     }
 
     private void undoLast() {
-        Command undone = invoker.undoLast();
-        loadTargets();
-        syncHistoryButtons();
-        Dialogs.success(frame, "Undone", "Undone: " + undone.getDescription());
+        SwingSupport.load(frame, invoker::undoLast, undone -> {
+            loadTargets();
+            syncHistoryButtons();
+            Dialogs.success(frame, "Undone", "Undone: " + undone.getDescription());
+        });
     }
 
     private void syncHistoryButtons() {
@@ -222,14 +254,18 @@ public class VolunteerAssignmentView implements View {
 
     private void refreshRegistrations() {
         Target target = (Target) targetBox.getSelectedItem();
-        List<Object[]> rows = new ArrayList<>();
-        if (target != null && target.isEvent()) {
-            for (EventRegistration registration : eventController.listRegistrationsForEvent(target.id())) {
+        if (target == null || !target.isEvent()) {
+            SwingSupport.setRows(registrationsTable, List.of());
+            return;
+        }
+        SwingSupport.load(frame, () -> eventController.listRegistrationsForEvent(target.id()), registrations -> {
+            List<Object[]> rows = new ArrayList<>();
+            for (EventRegistration registration : registrations) {
                 rows.add(new Object[] { registration.getId(), registration.getVolunteer().getName(),
                         registration.getAttendanceStatus() });
             }
-        }
-        SwingSupport.setRows(registrationsTable, rows);
+            SwingSupport.setRows(registrationsTable, rows);
+        });
     }
 
     private Target selectedTarget() {

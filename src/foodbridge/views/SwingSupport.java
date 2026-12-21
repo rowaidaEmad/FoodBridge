@@ -1,15 +1,24 @@
 package foodbridge.views;
 
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.event.MouseAdapter;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javax.swing.JPanel;
+import javax.swing.JRootPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
 /**
@@ -29,6 +38,44 @@ public final class SwingSupport {
         } catch (RuntimeException e) {
             Dialogs.error(parent, e);
         }
+    }
+
+    /** Runs work off the UI thread, blocking clicks on the window until it finishes. */
+    public static <T> void load(Component parent, Supplier<T> work, Consumer<T> then) {
+        JRootPane root = SwingUtilities.getRootPane(parent);
+        JPanel blocker = new JPanel();
+        blocker.setOpaque(false);
+        blocker.addMouseListener(new MouseAdapter() { });
+        blocker.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        root.setGlassPane(blocker);
+        blocker.setVisible(true);
+
+        new SwingWorker<T, Void>() {
+            @Override
+            protected T doInBackground() {
+                return work.get();
+            }
+
+            @Override
+            protected void done() {
+                blocker.setVisible(false);
+                try {
+                    T result = get();
+                    attempt(parent, () -> then.accept(result));
+                } catch (ExecutionException e) {
+                    Dialogs.error(parent, e.getCause());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
+    }
+
+    public static void run(Component parent, Runnable work, Runnable then) {
+        load(parent, () -> {
+            work.run();
+            return null;
+        }, ignored -> then.run());
     }
 
     public static JTable readOnlyTable(String... columns) {

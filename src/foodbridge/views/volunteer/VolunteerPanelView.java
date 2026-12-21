@@ -163,13 +163,12 @@ public class VolunteerPanelView implements View {
     }
 
     private void refresh() {
-        SwingSupport.attempt(frame, () -> {
-            Volunteer volunteer = volunteerController.getVolunteer(volunteerId);
-            summary.setText(String.format("%s  •  %.2f total hours", volunteer.getName(), volunteer.getTotalHours()));
-        });
         new SwingWorker<Integer, Void>() {
+            private Volunteer volunteer;
+
             @Override
             protected Integer doInBackground() {
+                volunteer = volunteerController.getVolunteer(volunteerId);
                 int unread = 0;
                 for (Notification n : notificationController.listForUser(volunteerId)) {
                     if (!n.isRead()) {
@@ -184,9 +183,14 @@ public class VolunteerPanelView implements View {
                 try {
                     if (frame.isDisplayable()) {
                         unreadCount = get();
+                        summary.setText(String.format("%s  •  %.2f total hours",
+                                volunteer.getName(), volunteer.getTotalHours()));
                         notificationsBtn.repaint();
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    SwingSupport.attempt(frame, () -> {
+                        throw new IllegalStateException("Could not load the volunteer panel.", e);
+                    });
                 }
             }
         }.execute();
