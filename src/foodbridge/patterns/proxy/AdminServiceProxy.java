@@ -6,23 +6,23 @@ import java.util.Set;
 import foodbridge.controllers.AuthController;
 import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.users.Admin;
-import foodbridge.services.AdminService;
 
 // Proxy pattern - Protection Proxy
 /*
   proxy: protection proxy for AdminOperations.
-  enforces active session and MANAGE_PERMISSIONS checks via AccessGuard before delegating to AdminService.
+  enforces active session and MANAGE_PERMISSIONS checks via AccessGuard before delegating
+  to any AdminOperations target (local AdminService or RemoteAdminServiceProxy).
   admins may view their own permissions, but granting/revoking permissions or inspecting
   another admin requires MANAGE_PERMISSIONS.
  */
 
 public class AdminServiceProxy implements AdminOperations {
 
-    private final AdminService realService;
+    private final AdminOperations realService;
     private final AccessGuard guard;
 
-    public AdminServiceProxy(AdminService realService, AuthController auth) {
-        this.realService = Objects.requireNonNull(realService, "Real AdminService is required.");
+    public AdminServiceProxy(AdminOperations realService, AuthController auth) {
+        this.realService = Objects.requireNonNull(realService, "Target AdminOperations is required.");
         this.guard = new AccessGuard(auth, realService);
     }
 

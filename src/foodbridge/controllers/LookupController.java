@@ -9,12 +9,12 @@ import foodbridge.models.lookups.EventType;
 import foodbridge.models.lookups.FoodCategory;
 import foodbridge.models.lookups.Unit;
 import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.AreaRepository;
 import foodbridge.repositories.DonationStatusRepository;
 import foodbridge.repositories.EventTypeRepository;
 import foodbridge.repositories.FoodCategoryRepository;
 import foodbridge.repositories.UnitRepository;
-import foodbridge.services.AdminService;
 
 /**
  * Admin CRUD on the 5 lookup tables.
@@ -35,7 +35,7 @@ public class LookupController {
         this.donationStatusRepository = new DonationStatusRepository();
         this.foodCategoryRepository = new FoodCategoryRepository();
         this.unitRepository = new UnitRepository();
-        this.guard = new AccessGuard(authController, new AdminService());
+        this.guard = new AccessGuard(authController, AdminOperationsFactory.create());
     }
 
     //all add*, update*, delete* methods on Areas, DonationStatuses, EventTypes, FoodCategories, and Units

@@ -8,8 +8,8 @@ import foodbridge.models.operations.EventRegistration;
 import foodbridge.patterns.observer.EventObserver;
 import foodbridge.patterns.proxy.EventOperations;
 import foodbridge.patterns.proxy.EventServiceProxy;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.EventTypeRepository;
-import foodbridge.services.AdminService;
 import foodbridge.services.EventService;
 
  // Events and volunteer registration (always protected by EventServiceProxy).
@@ -19,7 +19,7 @@ public class EventController {
     private final EventTypeRepository eventTypeRepository;
 
     public EventController(AuthController authController) {
-        this.eventService = new EventServiceProxy(new EventService(), authController, new AdminService());
+        this.eventService = new EventServiceProxy(new EventService(), authController, AdminOperationsFactory.create());
         this.eventTypeRepository = new EventTypeRepository();
     }
 

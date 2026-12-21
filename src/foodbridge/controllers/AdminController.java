@@ -4,14 +4,14 @@ import java.util.Set;
 
 import foodbridge.patterns.proxy.AdminOperations;
 import foodbridge.patterns.proxy.AdminServiceProxy;
-import foodbridge.services.AdminService;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 
 
 public class AdminController {
     private final AdminOperations service;
 
     public AdminController(AuthController authController) {
-        this.service = new AdminServiceProxy(new AdminService(), authController);
+        this.service = new AdminServiceProxy(AdminOperationsFactory.create(), authController);
     }
 
     public boolean isAdmin(int adminId) {
