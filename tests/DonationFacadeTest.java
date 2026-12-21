@@ -41,8 +41,9 @@ public class DonationFacadeTest {
     private static int assertions;
     private static final UserRepository users = new UserRepository();
     private static final DonationController donations = new DonationController();
-    private static final PickupController pickups = new PickupController();
-    private static final NotificationController notifications = new NotificationController();
+    private static final AuthController helperAdminAuth = new AuthController();
+    private static final PickupController pickups = new PickupController(helperAdminAuth);
+    private static final NotificationController notifications = new NotificationController(helperAdminAuth);
     private static final DonationWorkflowFacade facade = new DonationWorkflowFacade();
 
     static void check(boolean ok, String message) {
@@ -85,6 +86,16 @@ public class DonationFacadeTest {
         beneficiary.setHouseholdSize(3);
         add(beneficiary, "beneficiary"); // pickup tasks are created for an active beneficiary, so add one first
         Area area = new AreaRepository().findAll().get(0);
+
+        Admin helperAdmin = new Admin();
+        helperAdmin.setName("Helper Admin");
+        helperAdmin.changeEmail("helper-admin@example.test");
+        helperAdmin.setArea(area);
+        helperAdminAuth.register(helperAdmin, PASSWORD);
+        AdminRepository adminRepo = new AdminRepository();
+        adminRepo.addPermission(helperAdmin.getId(), "MANAGE_VOLUNTEERS");
+        adminRepo.addPermission(helperAdmin.getId(), "SEND_BROADCASTS");
+        helperAdminAuth.login("helper-admin@example.test", PASSWORD);
 
         donateAndPay(donor);
         declinedAndInvalidPayments(donor);

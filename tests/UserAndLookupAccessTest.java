@@ -1,8 +1,14 @@
 import java.sql.Connection;
+import java.time.LocalDate;
 
 import foodbridge.controllers.AuthController;
+import foodbridge.controllers.BeneficiaryController;
 import foodbridge.controllers.LookupController;
+import foodbridge.controllers.NotificationController;
+import foodbridge.controllers.PickupController;
+import foodbridge.controllers.ReportController;
 import foodbridge.controllers.UserController;
+import foodbridge.controllers.VolunteerController;
 import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.lookups.EventType;
@@ -139,7 +145,36 @@ public class UserAndLookupAccessTest {
         denies(() -> lookupController.addEventType(new EventType(0, "BlockedType")),
                 "Admin is blocked immediately after MANAGE_LOOKUPS is revoked");
 
-        System.out.println("PASS: " + assertions + " UserController & LookupController access assertions.");
+        // 7. Limited admin without MANAGE_BENEFICIARIES / VIEW_REPORTS / SEND_BROADCASTS / MANAGE_VOLUNTEERS
+        BeneficiaryController beneficiaryController = new BeneficiaryController(auth);
+        ReportController reportController = new ReportController(auth);
+        NotificationController notificationController = new NotificationController(auth);
+        PickupController pickupController = new PickupController(auth);
+        VolunteerController volunteerController = new VolunteerController(auth);
+
+        denies(beneficiaryController::listBeneficiaries, "Admin without MANAGE_BENEFICIARIES cannot list beneficiaries");
+        denies(beneficiaryController::listAllRequests, "Admin without MANAGE_BENEFICIARIES cannot list requests");
+        denies(() -> reportController.generateReport(LocalDate.now().minusDays(7), LocalDate.now()),
+                "Admin without VIEW_REPORTS cannot generate reports");
+        denies(() -> notificationController.broadcast("DONOR", "Hi", "Test", "IN_APP"),
+                "Admin without SEND_BROADCASTS cannot send broadcasts");
+        denies(notificationController::deliveryLog, "Admin without SEND_BROADCASTS cannot read delivery log");
+        denies(pickupController::listTasks, "Admin without MANAGE_VOLUNTEERS cannot list pending pickups");
+        denies(volunteerController::listVolunteers, "Admin without MANAGE_VOLUNTEERS cannot list volunteers");
+
+        // Grant each permission and confirm it immediately unlocks that exact module
+        adminService.addPermission(admin.getId(), AdminPermission.MANAGE_BENEFICIARIES.key());
+        check(beneficiaryController.listBeneficiaries() != null, "MANAGE_BENEFICIARIES unlocks BeneficiaryController");
+        adminService.addPermission(admin.getId(), AdminPermission.VIEW_REPORTS.key());
+        check(reportController.generateReport(LocalDate.now().minusDays(7), LocalDate.now()) != null,
+                "VIEW_REPORTS unlocks ReportController");
+        adminService.addPermission(admin.getId(), AdminPermission.SEND_BROADCASTS.key());
+        check(notificationController.deliveryLog() != null, "SEND_BROADCASTS unlocks NotificationController");
+        adminService.addPermission(admin.getId(), AdminPermission.MANAGE_VOLUNTEERS.key());
+        check(pickupController.listTasks() != null && volunteerController.listVolunteers() != null,
+                "MANAGE_VOLUNTEERS unlocks PickupController and VolunteerController");
+
+        System.out.println("PASS: " + assertions + " AccessGuard & controller authorization assertions.");
         System.exit(0);
     }
 }

@@ -136,6 +136,10 @@ Administrative and event operations enforce active session authentication, role 
   - `addPermission` / `removePermission` require `MANAGE_PERMISSIONS` (and block revoking your own `MANAGE_PERMISSIONS`).
   - `getPermissions` allows reading your own permissions or requires `MANAGE_PERMISSIONS` for other admins.
 - **`AccessGuard`:** Centralizes active-user, admin-role, self-or-admin, and permission verification across `EventServiceProxy`, `AdminServiceProxy`, `UserController` (`MANAGE_USERS`), and `LookupController` (`MANAGE_LOOKUPS`).
+- **Remote Proxy over gRPC (`patterns/proxy/remote`, opt-in):**
+  - `src/proto/admin_operations.proto` defines the gRPC contract for `AdminOperations`.
+  - `RemoteAdminServiceProxy` implements `AdminOperations` over HTTP/2 + Protocol Buffers, allowing Protection Proxy (`AdminServiceProxy`) and Remote Proxy (`RemoteAdminServiceProxy`) to stack cleanly.
+  - Leave `REMOTE_ADMIN_HOST` unset for normal local execution, or run `AdminGrpcServer` in Terminal 1 (`mvn compile exec:java -Dexec.mainClass=foodbridge.patterns.proxy.remote.AdminGrpcServer`) and launch Swing in Terminal 2 with `REMOTE_ADMIN_HOST=localhost mvn exec:java`. See [REQUIREMENTS.md](REQUIREMENTS.md) for full dependency and VPS details.
 
 ## Command Pattern (Undo Stack & Audit Log)
 

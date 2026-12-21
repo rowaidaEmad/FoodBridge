@@ -22,6 +22,7 @@ import foodbridge.models.donations.Donation;
 import foodbridge.models.donations.DonationDetails;
 import foodbridge.models.donations.DonationProcessingResult;
 import foodbridge.models.donations.FoodItem;
+import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.lookups.DonationStatus;
 import foodbridge.models.operations.PickupTask;
@@ -34,6 +35,7 @@ import foodbridge.patterns.singleton.DatabaseManager;
 import foodbridge.repositories.FoodCategoryRepository;
 import foodbridge.repositories.UnitRepository;
 import foodbridge.repositories.UserRepository;
+import foodbridge.services.AdminService;
 import foodbridge.views.HomeView;
 import foodbridge.views.ModuleView;
 import foodbridge.views.auth.LoginView;
@@ -42,10 +44,14 @@ import foodbridge.views.auth.NotificationsView;
 /** Integration tests for the workflows that join the volunteer and donation code. Never run against application data. */
 public class MergedWorkflowTest {
     private static int assertions;
+    private static final String TEST_PASS = "test-pass-123";
     private static final UserRepository users = new UserRepository();
     private static final DonationController donations = new DonationController();
-    private static final PickupController pickups = new PickupController();
-    private static final NotificationController notifications = new NotificationController();
+    private static final AuthController adminAuth = new AuthController();
+    private static final AuthController volAuth = new AuthController();
+    private static final PickupController adminPickups = new PickupController(adminAuth);
+    private static final PickupController volPickups = new PickupController(volAuth);
+    private static final NotificationController volNotifications = new NotificationController(volAuth);
 
     static void check(boolean ok, String message) {
         assertions++;
@@ -76,6 +82,9 @@ public class MergedWorkflowTest {
         beneficiary.setHouseholdSize(3);
         add(beneficiary, "beneficiary");
         Admin admin = add(new Admin(), "admin");
+        new AdminService().addPermission(admin.getId(), AdminPermission.MANAGE_VOLUNTEERS.key());
+        adminAuth.login(admin.getEmail(), TEST_PASS);
+        volAuth.login(volunteer.getEmail(), TEST_PASS);
 
         moneyDonations(donor, volunteer);
         foodDonationBecomesDeliveredPickup(donor, volunteer, beneficiary);
@@ -91,8 +100,10 @@ public class MergedWorkflowTest {
     private static <T extends User> T add(T user, String name) {
         user.setName("Test " + name);
         user.changeEmail(name + "@example.test");
-        user.setPasswordHash("test-only");
-        users.add(user);
+        if (user.getArea() == null) {
+            user.setArea(new foodbridge.repositories.AreaRepository().findAll().get(0));
+        }
+        new AuthController().register(user, TEST_PASS);
         return user;
     }
 
@@ -150,25 +161,25 @@ public class MergedWorkflowTest {
     private static void foodDonationBecomesDeliveredPickup(Donor donor, Volunteer volunteer, Beneficiary beneficiary)
             throws Exception {
         Area area = new foodbridge.repositories.AreaRepository().findAll().get(0);
-        int before = pickups.listTasks().size();
+        int before = adminPickups.listTasks().size();
         // The view passes "food"; the case must not matter to the factory lookup.
         int id = donations.createDonation("FOOD", food(donor, area));
-        check(pickups.listTasks().size() == before + 1, "A food donation opens a pickup task");
-        check(donations.createDonation("money", money(donor, "5", "cash")) > 0 && pickups.listTasks().size() == before + 1,
+        check(adminPickups.listTasks().size() == before + 1, "A food donation opens a pickup task");
+        check(donations.createDonation("money", money(donor, "5", "cash")) > 0 && adminPickups.listTasks().size() == before + 1,
                 "A money donation opens no pickup task");
 
         PickupTask task = null;
-        for (PickupTask t : pickups.listAvailable(volunteer.getId(), area.getId())) {
+        for (PickupTask t : volPickups.listAvailable(volunteer.getId(), area.getId())) {
             if (t.getDonation().getId() == id) {
                 task = t;
             }
         }
         check(task != null, "The task is offered to volunteers in the donation's area");
         Volunteer onFoot = add(new Volunteer(), "volunteer-on-foot");
-        check(pickups.listAvailable(onFoot.getId(), area.getId()).isEmpty(), "A volunteer without transport is not offered pickups");
-        check(pickups.acceptTask(task.getId(), volunteer.getId()), "A volunteer can accept the task");
-        pickups.markPickedUp(task.getId(), volunteer.getId());
-        pickups.markDelivered(task.getId(), volunteer.getId());
+        check(adminPickups.listAvailable(onFoot.getId(), area.getId()).isEmpty(), "A volunteer without transport is not offered pickups");
+        check(volPickups.acceptTask(task.getId(), volunteer.getId()), "A volunteer can accept the task");
+        volPickups.markPickedUp(task.getId(), volunteer.getId());
+        volPickups.markDelivered(task.getId(), volunteer.getId());
         try (Connection c = DatabaseManager.getInstance().getConnection();
                 PreparedStatement ps = c.prepareStatement(
                         "SELECT beneficiary_id, volunteer_id, quantity FROM distributions WHERE pickup_task_id = ?")) {
@@ -197,7 +208,7 @@ public class MergedWorkflowTest {
                 "Notifications", "Contact details")), "Admin buttons");
         check(!buttons(donor, auth).contains("Manage users"), "A donor cannot reach admin screens");
 
-        opens(() -> new NotificationsView(volunteer.getId(), notifications));
+        opens(() -> new NotificationsView(volunteer.getId(), volNotifications));
     }
 
     private static Set<String> buttons(User user, AuthController auth) throws Exception {

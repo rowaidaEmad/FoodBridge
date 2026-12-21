@@ -6,8 +6,8 @@ import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.users.Admin;
 import foodbridge.models.users.User;
 import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.UserRepository;
-import foodbridge.services.AdminService;
 
 /**
  * Profiles and (admin) user management.
@@ -20,7 +20,7 @@ public class UserController {
 
     public UserController(AuthController authController) {
         this.userRepository = new UserRepository();
-        this.guard = new AccessGuard(authController, new AdminService());
+        this.guard = new AccessGuard(authController, AdminOperationsFactory.create());
     }
 
     //added access control check to be the same user or admin with manageUsers permission

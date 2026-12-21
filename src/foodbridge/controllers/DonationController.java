@@ -15,12 +15,12 @@ import foodbridge.patterns.decorator.ReceiptOptions;
 import foodbridge.patterns.facade.DonationWorkflowFacade;
 import foodbridge.patterns.facade.DonationWorkflowResult;
 import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.AreaRepository;
 import foodbridge.repositories.DonationRepository;
 import foodbridge.repositories.DonationStatusRepository;
 import foodbridge.repositories.FoodCategoryRepository;
 import foodbridge.repositories.UnitRepository;
-import foodbridge.services.AdminService;
 import foodbridge.services.DonationService;
 import foodbridge.services.ReceiptService;
 
@@ -45,7 +45,7 @@ public class DonationController {
 
     /** Admin screens: the admin methods check the live login session and MANAGE_DONATIONS. */
     public DonationController(AuthController auth) {
-        this(new AccessGuard(auth, new AdminService()));
+        this(new AccessGuard(auth, AdminOperationsFactory.create()));
     }
 
     private DonationController(AccessGuard guard) {
