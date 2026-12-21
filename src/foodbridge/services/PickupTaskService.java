@@ -60,6 +60,13 @@ public class PickupTaskService {
         PickupTask task = requireOwnTask(taskId, volunteerId);
         task.markDelivered();
         pickupTaskRepository.completeDelivery(task);
+        try {
+            notificationRepository.add(new Notification(task.getBeneficiary().getId(),
+                    "Food from donation #" + task.getDonation().getId() + " was delivered to you (pickup task #"
+                            + taskId + ")."));
+        } catch (RuntimeException e) {
+            System.out.println("[PICKUP] Delivery saved, but the beneficiary could not be notified: " + e.getMessage());
+        }
     }
 
     public void assignTask(int taskId, int volunteerId) {
