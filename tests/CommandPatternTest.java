@@ -129,7 +129,7 @@ public class CommandPatternTest {
         EventController events = new EventController(auth);
         UserController userController = new UserController(auth);
         AdminController adminController = new AdminController(auth);
-        PickupController pickups = new PickupController();
+        PickupController pickups = new PickupController(auth);
         CommandInvoker invoker = new CommandInvoker(auth, auditRepo);
 
         // Create base event and register volunteer

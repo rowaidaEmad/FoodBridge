@@ -49,10 +49,27 @@ def main():
     work = root / f"target/{args.module}-verification"
     classes = root / f"target/{args.module}-classes"
     work.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(classes, ignore_errors=True)
     classes.mkdir(parents=True, exist_ok=True)
 
-    sources = list((root / "src").rglob("*.java")) + list((root / "tests").glob("*.java"))
-    subprocess.run(["javac", "--release", "17", "-d", str(classes), *[str(s) for s in sources]],
+    # Ensure Maven generated-sources, compiled app classes, and full dependency classpath (PostgreSQL + gRPC) exist
+    cp_file = root / "target/runtime.cp"
+    pom_file = root / "pom.xml"
+    mvn_cmd = "mvn.cmd" if os.name == "nt" else "mvn"
+    if (not cp_file.is_file() or not (root / "target/classes").is_dir()
+            or cp_file.stat().st_mtime < pom_file.stat().st_mtime):
+        subprocess.run(
+            [mvn_cmd, "-q", "compile", "dependency:build-classpath", f"-Dmdep.outputFile={cp_file}"],
+            cwd=root, check=True)
+    else:
+        subprocess.run([mvn_cmd, "-q", "compile"], cwd=root, check=True)
+
+    dep_cp = cp_file.read_text(encoding="utf-8").strip()
+    app_classes = root / "target/classes"
+    compile_cp = f"{app_classes}{os.pathsep}{dep_cp}" if dep_cp else f"{app_classes}{os.pathsep}{args.jdbc_jar}"
+
+    test_sources = list((root / "tests").glob("*.java"))
+    subprocess.run(["javac", "--release", "17", "-cp", compile_cp, "-d", str(classes), *[str(s) for s in test_sources]],
                    cwd=root, check=True)
 
     database = f"foodbridge_{args.module}_test"
@@ -81,7 +98,7 @@ def main():
                     "DB_URL": f"jdbc:postgresql://127.0.0.1:{port}/{database}",
                     "DB_USER": "postgres",
                     "DB_PASSWORD": "test-only-password"}
-        cp = f"{classes}{os.pathsep}{args.jdbc_jar}"
+        cp = f"{classes}{os.pathsep}{compile_cp}"
         cmd = ["java", "-cp", cp, args.test_class] + (["--gui"] if args.gui else [])
         subprocess.run(cmd, cwd=root, env=java_env, check=True)
     finally:
