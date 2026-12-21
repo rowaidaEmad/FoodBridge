@@ -100,6 +100,7 @@ and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `Pick
 | `patterns.observer` | `Subject`, `EventObserver`, `EventPublisher`, `NotificationLogger`, `VolunteerObserver` |
 | `patterns.decorator` | `ReceiptComponent`, `BasicReceipt`, `ReceiptDecorator`, `ThankYouDecorator`, `TaxInfoDecorator`, `ReceiptOptions`; `CertificateComponent`, `BasicCertificate`, `CertificateDecorator`, `HoursBreakdownDecorator`, `SignatureDecorator` |
 | `patterns.proxy` | `EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard` |
+| `patterns.facade` | `DonationWorkflowFacade`, `DonationWorkflowResult` |
 | `patterns.command` | `Command`, `CommandInvoker`, `UpdateEventCommand`, `CancelEventCommand`, `MarkAttendanceCommand`, `AnnounceEventCommand`, `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`, `AssignVolunteerCommand`, `UnassignVolunteerCommand` |
 | `services` | `EventService` (Observer client + Proxy RealSubject), `AdminService` (Proxy RealSubject), `ReceiptService` (Decorator client), `DonationService` (Strategy context + Factory client), `VolunteerMatchingService` (Strategy context), `CertificateService` (Factory + Decorator client), `VolunteerService`, `PickupTaskService` |
 | `repositories` | `Repository<T>` + one repository per model and lookup table, `VolunteerRepository`, `CertificateRepository`, `AuditLogRepository`, `JdbcSupport` (shared JDBC helpers) |
@@ -115,6 +116,7 @@ and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `Pick
 | Observer | `patterns/observer` + `services/EventService` |
 | Decorator | `patterns/decorator` + `services/ReceiptService`, `services/CertificateService` |
 | Factory | `patterns/factory` + `services/DonationService`, `services/CertificateService` |
+| Facade | `patterns/facade` (`DonationWorkflowFacade`, `DonationWorkflowResult`) + `controllers/DonationController`, `views/admin/ManageDonationsView` |
 | Singleton | `patterns/singleton/DatabaseManager` |
 | Protection Proxy | `patterns/proxy` (`EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard`) + `models/enums/AdminPermission` |
 | Command | `patterns/command` (`Command`, `CommandInvoker`, 9 concrete commands) + `repositories/AuditLogRepository`, `views/admin/AuditLogView` |
@@ -172,12 +174,38 @@ All Swing screens share a cohesive zero-dependency UI layer under `src/foodbridg
 | Module | Files |
 |---|---|
 | Users & auth | `models/users`, `UserRepository`, `AuthController`, `UserController`, `views/auth` (Login, Register, Profile), `ManageUsersView` |
-| Donations (Factory + Strategy) | `models/donations` (minus Receipt), `patterns/factory`, `patterns/strategy`, `DonationService`, `DonationRepository`, `DonationController`, `AddDonationView`, `PayDonationView` |
+| Donations (Factory + Strategy + Facade) | `models/donations` (minus Receipt), `patterns/factory`, `patterns/strategy`, `patterns/facade`, `DonationService`, `DonationRepository`, `DonationController`, `AddDonationView`, `PayDonationView`, `ManageDonationsView` |
 | Receipts (Decorator) | `Receipt`, `patterns/decorator`, `ReceiptService`, `ReceiptRepository`, `ReceiptView` |
 | Events & notifications (Observer) | `Event`, `EventRegistration`, `Notification`, `patterns/observer`, `EventService`, their repositories, `EventController`, `NotificationController`, event/notification views |
 | Pickups, beneficiaries & reports | `PickupTask`, `Distribution`, `DonationRequest`, `ImpactReport`, their repositories, `PickupController`, `BeneficiaryController`, `ReportController`, `views/volunteer/PickupTasksView`, `views/beneficiary`, `ImpactReportView` |
 | Lookups & database (Singleton) | `models/lookups`, `DatabaseManager`, `Repository<T>`, lookup repositories, `LookupController`, `views/lookups` |
 | Volunteers (Strategy, Factory, Decorator, Observer) | `Volunteer`, `PickupTask`, `Event`, `EventRegistration`, `Notification`, `VolunteerHours`, the certificate classes, their patterns, services, repositories and controllers, `views/volunteer`, `VolunteerAssignmentView`, `NotificationsView` |
+
+## Donation workflows (Facade)
+
+`DonationWorkflowFacade` (`patterns/facade`) is one entry point for the donation workflows that span several
+subsystems. It only calls them in the right order; the rules (only Posted donations can be paid or cancelled,
+a money donation must be paid before it has a receipt) stay in the services and models.
+
+| Call | What it does |
+|---|---|
+| `donateAndPay(details, options)` | Creates a money donation, pays it (Strategy), creates the receipt and builds its text (Decorator), notifies the donor (Adapter, IN_APP). Returns a `DonationWorkflowResult`. A declined payment leaves the donation Posted; a receipt failure after a successful payment still counts as paid. |
+| `donateFood(details)` | Creates a food donation (this opens its PENDING pickup task) and notifies the donor. |
+| `cancelDonation(id, donorId)` / `adminCancel(id)` | Cancels a Posted donation, cancels a food donation's open pickup task (`PickupTaskRepository.cancelOpenTaskForDonation`), and notifies the donor, the volunteer who had accepted the task and the beneficiary the delivery was planned for. If the task cannot be cancelled the donation is put back and the call fails. A donation a volunteer has already picked up (status *Picked up*) or delivered (*Delivered*) can no longer be cancelled or expire. |
+| `expireOverdueDonations()` | Marks Posted food donations whose expiry date is before today as Expired, cancels their open pickup tasks and notifies the donor, volunteer and beneficiary. No scheduler: it runs when the admin opens **Manage donations** (first load) or clicks **Run expiry check**, and when a donor opens **My donations**. |
+
+Pickup and delivery keep the donation status in step: marking a task picked up sets the donation to *Picked up*, delivering it sets *Delivered* (and tells the beneficiary). Expired donations are hidden from the beneficiary delivery list.
+
+Screens: **Add donation** (money tab: *Donate & Pay* with receipt options; food tab) and **My donations** call the
+facade through `DonationController`. Admins get **Manage donations** (filter by status/type, view details, cancel
+Posted donations, run the expiry check) and shows a totals line (money received and money awaiting payment) plus a **Donor totals** button (what each donor has paid). It needs the `MANAGE_DONATIONS` permission. Money is only recorded: the app does not track spending or a fund balance. Donor screens run their
+database calls on Swing workers (`DialogTask`).
+
+Run the isolated facade tests (same prerequisites as the other runners):
+
+```powershell
+py tests/run-donation-facade-tests.py
+```
 
 ## Receipts (Decorator)
 

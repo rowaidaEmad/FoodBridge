@@ -68,6 +68,9 @@ FoodBridge/
         │   │   ├── EventPublisher.java           ConcreteSubject
         │   │   ├── NotificationLogger.java       ConcreteObserver
         │   │   └── VolunteerObserver.java        ConcreteObserver
+        │   ├── facade/
+        │   │   ├── DonationWorkflowFacade.java   Facade (donate and pay, donate food, cancel, expire)
+        │   │   └── DonationWorkflowResult.java   helper (returned by donateAndPay)
         │   └── decorator/
         │       ├── ReceiptComponent.java         (interface)
         │       ├── BasicReceipt.java             ConcreteComponent
@@ -138,7 +141,8 @@ FoodBridge/
             ├── donor/
             │   ├── AddDonationView.java
             │   ├── PayDonationView.java
-            │   └── ReceiptView.java
+            │   ├── ReceiptView.java
+            │   └── DialogTask.java               runs a controller call on a Swing worker for the donor dialogs
             ├── volunteer/
             │   ├── VolunteerPanelView.java
             │   ├── VolunteerProfileView.java
@@ -151,6 +155,7 @@ FoodBridge/
             │   └── ReceivedDistributionsView.java
             ├── admin/
             │   ├── ManageBeneficiariesView.java
+            │   ├── ManageDonationsView.java      admin: filter, view, cancel donations, run expiry check
             │   ├── ManageUsersView.java
             │   ├── AdminPermissionsView.java
             │   ├── ManageEventsView.java
@@ -164,7 +169,8 @@ FoodBridge/
                 └── UnitView.java
 ```
 
-Counts: 29 models + 32 pattern classes + 8 services + 19 repositories + 11 controllers + 33 views + Main = 133 files.
+Counts: 32 models + 67 pattern classes + 9 services + 20 repositories + 11 controllers + 40 views + Main = 180 files
+(the tree above lists the main classes of each folder, not every file).
 Integration and Swing smoke tests live under `tests/`; generated outputs stay under `target/`.
 
 Package name of each file = its folder, e.g. `src/foodbridge/models/users/Donor.java` starts with

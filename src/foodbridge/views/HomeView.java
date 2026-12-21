@@ -46,6 +46,7 @@ import foodbridge.views.admin.AuditLogView;
 import foodbridge.views.admin.BroadcastView;
 import foodbridge.views.admin.ImpactReportView;
 import foodbridge.views.admin.ManageBeneficiariesView;
+import foodbridge.views.admin.ManageDonationsView;
 import foodbridge.views.admin.ManageEventsView;
 import foodbridge.views.admin.ManageUsersView;
 import foodbridge.views.admin.VolunteerAssignmentView;
@@ -219,6 +220,8 @@ public class HomeView implements View {
                     () -> WindowManager.openSingleton("assign-volunteers",
                             () -> new VolunteerAssignmentView(new VolunteerController(), new PickupController(),
                                     new EventController(authController), commandInvoker))));
+            coreGrid.add(moduleTile("D", UITheme.WARNING_SOFT, UITheme.WARNING, "Manage donations", false,
+                    () -> new ManageDonationsView(new DonationController(authController))));
             coreGrid.add(moduleTile("B", UITheme.SUCCESS_SOFT, UITheme.SUCCESS, "Manage beneficiaries", false,
                     () -> new ManageBeneficiariesView(beneficiaries, commandInvoker)));
             coreGrid.add(moduleTile("I", new Color(0xED, 0xE9, 0xFE), new Color(0x5B, 0x21, 0xB6), "Impact reports", false,
