@@ -2,10 +2,9 @@ package foodbridge.services;
 
 import java.util.List;
 
-import foodbridge.models.operations.Notification;
+import foodbridge.models.enums.PickupTaskStatus;
 import foodbridge.models.operations.PickupTask;
 import foodbridge.models.users.Volunteer;
-import foodbridge.repositories.NotificationRepository;
 import foodbridge.repositories.PickupTaskRepository;
 import foodbridge.repositories.VolunteerRepository;
 
@@ -15,7 +14,7 @@ import foodbridge.repositories.VolunteerRepository;
 public class PickupTaskService {
     private final PickupTaskRepository pickupTaskRepository = new PickupTaskRepository();
     private final VolunteerRepository volunteerRepository = new VolunteerRepository();
-    private final NotificationRepository notificationRepository = new NotificationRepository();
+    private final CommunicationService communicationService = new CommunicationService();
 
     public List<PickupTask> listPending() {
         return pickupTaskRepository.findAvailable();
@@ -41,10 +40,15 @@ public class PickupTaskService {
         PickupTask task = requireTask(taskId);
         Volunteer volunteer = requireVolunteer(volunteerId);
         requireQualified(volunteer, task);
-        return task.assign(volunteer) && pickupTaskRepository.claim(taskId, volunteerId);
+        if (!task.canBeAssigned()) {
+            return false;
+        }
+        task.assign(volunteer);
+        return pickupTaskRepository.claim(taskId, volunteerId);
     }
 
     public void declineTask(int taskId, int volunteerId) {
+        requireOwnTask(taskId, volunteerId).decline();
         if (!pickupTaskRepository.release(taskId, volunteerId)) {
             throw new IllegalStateException("Only a task assigned to you and not yet picked up can be declined.");
         }
@@ -75,7 +79,54 @@ public class PickupTaskService {
         if (!pickupTaskRepository.claim(taskId, volunteerId)) {
             throw new IllegalStateException("This task is already taken.");
         }
-        notificationRepository.add(new Notification(volunteerId, "You were assigned pickup task #" + taskId + "."));
+        notifyVolunteer(volunteerId, "You were assigned pickup task #" + taskId + ".");
+    }
+
+    public List<PickupTask> listAll() {
+        return pickupTaskRepository.findAll();
+    }
+
+    public void reassignTask(int taskId, int newVolunteerId) {
+        PickupTask task = requireTask(taskId);
+        Volunteer volunteer = requireVolunteer(newVolunteerId);
+        requireQualified(volunteer, task);
+        Volunteer previous = task.getVolunteer();
+        task.decline();
+        task.assign(volunteer);
+        if (!pickupTaskRepository.reassign(taskId, newVolunteerId)) {
+            throw new IllegalStateException("This task was already updated. Refresh and try again.");
+        }
+        notifyVolunteer(previous.getId(), "Pickup task #" + taskId + " was given to another volunteer.");
+        notifyVolunteer(newVolunteerId, "You were assigned pickup task #" + taskId + ".");
+    }
+
+    public void cancelTask(int taskId, String reason) {
+        cancel(requireTask(taskId), reason);
+    }
+
+    /** False if the donation has no open task; throws if the food was already picked up. */
+    public boolean cancelTaskForDonation(int foodDonationId, String reason) {
+        PickupTask task = pickupTaskRepository.findByDonation(foodDonationId);
+        if (task == null || task.getStatus() == PickupTaskStatus.CANCELLED) {
+            return false;
+        }
+        cancel(task, reason);
+        return true;
+    }
+
+    private void cancel(PickupTask task, String reason) {
+        task.cancel();
+        if (!pickupTaskRepository.cancel(task.getId())) {
+            throw new IllegalStateException("This task was already updated. Refresh and try again.");
+        }
+        if (task.getVolunteer() != null) {
+            notifyVolunteer(task.getVolunteer().getId(),
+                    "Pickup task #" + task.getId() + " was cancelled: " + reason);
+        }
+    }
+
+    private void notifyVolunteer(int volunteerId, String message) {
+        communicationService.notifyUser(volunteerId, "Pickup task", message, "IN_APP");
     }
 
     private boolean isQualified(Volunteer volunteer, PickupTask task) {

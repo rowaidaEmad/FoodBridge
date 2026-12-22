@@ -45,17 +45,6 @@ public class PickupTasksView implements View {
         this.pickupController = pickupController;
 
         UITheme.styleInput(areaFilter);
-        areaFilter.addItem(ALL_AREAS);
-        pickupController.listAreas().forEach(areaFilter::addItem);
-        Area home = pickupController.volunteerArea(volunteerId);
-        if (home != null) {
-            for (int i = 0; i < areaFilter.getItemCount(); i++) {
-                if (areaFilter.getItemAt(i) instanceof Area a && a.getId() == home.getId()) {
-                    areaFilter.setSelectedIndex(i);
-                }
-            }
-        }
-        areaFilter.addActionListener(e -> SwingSupport.attempt(frame, this::refresh));
 
         JPanel content = new JPanel(new GridLayout(2, 1, 14, 14));
         content.setBackground(UITheme.BG_APP);
@@ -75,9 +64,25 @@ public class PickupTasksView implements View {
 
     @Override
     public void show() {
-        SwingSupport.attempt(frame, () -> {
+        WindowManager.bringToFront(frame);
+        if (areaFilter.getItemCount() > 0) {
             refresh();
-            WindowManager.bringToFront(frame);
+            return;
+        }
+        SwingSupport.load(frame, () -> pickupController.listAreas(), this::showAreas);
+    }
+
+    private void showAreas(List<Area> areas) {
+        areaFilter.addItem(ALL_AREAS);
+        areas.forEach(areaFilter::addItem);
+        SwingSupport.load(frame, () -> pickupController.volunteerArea(volunteerId), home -> {
+            for (Area area : areas) {
+                if (home != null && area.getId() == home.getId()) {
+                    areaFilter.setSelectedItem(area);
+                }
+            }
+            areaFilter.addActionListener(e -> refresh());
+            refresh();
         });
     }
 
@@ -95,7 +100,9 @@ public class PickupTasksView implements View {
         areaLbl.setForeground(UITheme.TEXT_SECONDARY);
         actions.add(areaLbl);
         actions.add(areaFilter);
-        actions.add(actionButton(UITheme.primaryButton("Accept"), availableTable, this::accept));
+        JButton acceptButton = UITheme.primaryButton("Accept");
+        acceptButton.addActionListener(e -> SwingSupport.attempt(frame, this::accept));
+        actions.add(acceptButton);
         return actions;
     }
 
@@ -108,25 +115,32 @@ public class PickupTasksView implements View {
 
     private JButton actionButton(JButton button, JTable table, IntConsumer action) {
         button.addActionListener(e -> SwingSupport.attempt(frame, () -> {
-            action.accept(SwingSupport.selectedId(table));
-            refresh();
+            int taskId = SwingSupport.selectedId(table);
+            SwingSupport.run(frame, () -> action.accept(taskId), this::refresh);
         }));
         return button;
     }
 
-    private void accept(int taskId) {
-        if (!pickupController.acceptTask(taskId, volunteerId)) {
-            Dialogs.info(frame, "Task Unavailable", "This task was already taken by another volunteer.");
-        }
+    private void accept() {
+        int taskId = SwingSupport.selectedId(availableTable);
+        SwingSupport.load(frame, () -> pickupController.acceptTask(taskId, volunteerId), accepted -> {
+            if (!accepted) {
+                Dialogs.info(frame, "Task Unavailable", "This task was already taken by another volunteer.");
+            }
+            refresh();
+        });
     }
 
     private void refresh() {
-        SwingSupport.setRows(availableTable, availableRows());
-        SwingSupport.setRows(myTasksTable, myTaskRows());
+        Integer areaId = selectedAreaId();
+        SwingSupport.load(frame, () -> List.of(availableRows(areaId), myTaskRows()), rows -> {
+            SwingSupport.setRows(availableTable, rows.get(0));
+            SwingSupport.setRows(myTasksTable, rows.get(1));
+        });
     }
 
-    private List<Object[]> availableRows() {
-        return pickupController.listAvailable(volunteerId, selectedAreaId()).stream()
+    private List<Object[]> availableRows(Integer areaId) {
+        return pickupController.listAvailable(volunteerId, areaId).stream()
                 .map(task -> new Object[] { task.getId(), task.getItemsSummary(),
                         task.getArea() == null ? "" : task.getArea().toString(), task.getDonation().getPickupWindow(),
                         SwingSupport.orEmpty(task.getRequiredSkill()), beneficiaryName(task) })

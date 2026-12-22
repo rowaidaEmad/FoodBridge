@@ -35,6 +35,8 @@ public class PickupTaskRepository implements Repository<PickupTask> {
             + " LEFT JOIN food_items fi ON fi.food_donation_id = t.food_donation_id"
             + " LEFT JOIN areas ar ON ar.id = d.area_id"
             + " LEFT JOIN users b ON b.id = t.beneficiary_id";
+    private static final String STILL_POSTED =
+            " AND d.status_id = (SELECT id FROM donation_statuses WHERE name = 'Posted')";
     private static final String GROUP_AND_ORDER =
             " GROUP BY t.id, fd.pickup_window, d.donor_id, d.area_id, ar.city, ar.district, b.name ORDER BY t.id";
 
@@ -75,12 +77,12 @@ public class PickupTaskRepository implements Repository<PickupTask> {
     }
 
     public List<PickupTask> findAvailable() {
-        return query(" WHERE t.status = 'PENDING'");
+        return query(" WHERE t.status = 'PENDING'" + STILL_POSTED);
     }
 
     /** Pending tasks whose donation is in the given area. */
     public List<PickupTask> findAvailableInArea(int areaId) {
-        return query(" WHERE t.status = 'PENDING' AND d.area_id = ?", areaId);
+        return query(" WHERE t.status = 'PENDING' AND d.area_id = ?" + STILL_POSTED, areaId);
     }
 
     /**
@@ -100,6 +102,11 @@ public class PickupTaskRepository implements Repository<PickupTask> {
         }
     }
 
+<<<<<<< HEAD
+    public PickupTask findByDonation(int foodDonationId) {
+        List<PickupTask> tasks = query(" WHERE t.food_donation_id = ?", foodDonationId);
+        return tasks.isEmpty() ? null : tasks.get(0);
+=======
     /**
      * Cancels the open (PENDING or ASSIGNED) task of a food donation in one statement. Returns the id of the
      * volunteer who had accepted it, or null if nobody had or there was no open task. Used by the donation
@@ -139,6 +146,7 @@ public class PickupTaskRepository implements Repository<PickupTask> {
         } catch (SQLException e) {
             throw new RuntimeException("Could not cancel pickup task: " + e.getMessage(), e);
         }
+>>>>>>> origin/Merged
     }
 
     public List<PickupTask> findByVolunteer(int volunteerId) {
@@ -181,7 +189,8 @@ public class PickupTaskRepository implements Repository<PickupTask> {
 
     /** Takes a pending task for a volunteer. Returns false if someone else got it first. */
     public boolean claim(int taskId, int volunteerId) {
-        String sql = "UPDATE pickup_tasks SET volunteer_id = ?, status = 'ASSIGNED' WHERE id = ? AND status = 'PENDING'";
+        String sql = "UPDATE pickup_tasks SET volunteer_id = ?, status = 'ASSIGNED' WHERE id = ? AND status = 'PENDING'"
+                + " AND food_donation_id IN (SELECT d.id FROM donations d WHERE TRUE" + STILL_POSTED + ")";
         return changesOneRow(sql, volunteerId, taskId);
     }
 
@@ -191,6 +200,20 @@ public class PickupTaskRepository implements Repository<PickupTask> {
         return changesOneRow(sql, taskId, volunteerId);
     }
 
+<<<<<<< HEAD
+    public boolean reassign(int taskId, int volunteerId) {
+        String sql = "UPDATE pickup_tasks SET volunteer_id = ? WHERE id = ? AND status = 'ASSIGNED'";
+        return changesOneRow(sql, volunteerId, taskId);
+    }
+
+    public boolean cancel(int taskId) {
+        String sql = "UPDATE pickup_tasks SET status = 'CANCELLED' WHERE id = ? AND status IN ('PENDING', 'ASSIGNED')";
+        try (Connection c = db.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, taskId);
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new RuntimeException("Could not cancel task: " + e.getMessage(), e);
+=======
     public void savePickedUp(PickupTask task) {
         JdbcSupport.inTransaction(db, "Could not save pickup", c -> {
             try (PreparedStatement ps = c.prepareStatement(
@@ -218,20 +241,36 @@ public class PickupTaskRepository implements Repository<PickupTask> {
             ps.setInt(2, donationId);
             ps.setArray(3, c.createArrayOf("text", from));
             ps.executeUpdate();
+>>>>>>> origin/Merged
         }
+    }
+
+    public void savePickedUp(PickupTask task) {
+        JdbcSupport.inTransaction(db, "Could not save pickup", c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE pickup_tasks SET status = ?, pickup_time = ? WHERE id = ? AND status = 'ASSIGNED'")) {
+                ps.setString(1, task.getStatus().name());
+                ps.setTimestamp(2, JdbcSupport.toTimestamp(task.getPickupTime()));
+                ps.setInt(3, task.getId());
+                requireOneRow(ps.executeUpdate());
+            }
+            setDonationStatus(c, task.getId(), DonationStatus.PICKED_UP);
+        });
     }
 
     /** Saves the delivery, its distribution and the volunteer's hours together. */
     public void completeDelivery(PickupTask task) {
         JdbcSupport.inTransaction(db, "Could not complete delivery", c -> {
             try (PreparedStatement ps = c.prepareStatement(
-                    "UPDATE pickup_tasks SET status = ?, delivery_time = ?, hours_spent = ? WHERE id = ?")) {
+                    "UPDATE pickup_tasks SET status = ?, delivery_time = ?, hours_spent = ?"
+                    + " WHERE id = ? AND status = 'PICKED_UP'")) {
                 ps.setString(1, task.getStatus().name());
                 ps.setTimestamp(2, JdbcSupport.toTimestamp(task.getDeliveryTime()));
                 ps.setDouble(3, task.getHoursSpent());
                 ps.setInt(4, task.getId());
-                ps.executeUpdate();
+                requireOneRow(ps.executeUpdate());
             }
+            setDonationStatus(c, task.getId(), DonationStatus.DELIVERED);
             try (PreparedStatement ps = c.prepareStatement(
                     "INSERT INTO distributions(food_donation_id, beneficiary_id, volunteer_id, pickup_task_id, quantity)"
                     + " SELECT t.food_donation_id, t.beneficiary_id, t.volunteer_id, t.id,"
@@ -263,6 +302,22 @@ public class PickupTaskRepository implements Repository<PickupTask> {
             throw new RuntimeException("Could not load tasks: " + e.getMessage(), e);
         }
         return tasks;
+    }
+
+    private static void setDonationStatus(Connection c, int taskId, String status) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE donations SET status_id = (SELECT id FROM donation_statuses WHERE name = ?)"
+                + " WHERE id = (SELECT food_donation_id FROM pickup_tasks WHERE id = ?)")) {
+            ps.setString(1, status);
+            ps.setInt(2, taskId);
+            ps.executeUpdate();
+        }
+    }
+
+    private static void requireOneRow(int rows) {
+        if (rows != 1) {
+            throw new IllegalStateException("This task was already updated. Refresh and try again.");
+        }
     }
 
     private boolean changesOneRow(String sql, int first, int second) {
