@@ -68,15 +68,21 @@ public class ReceiptGuiSmokeTest {
             });
             SwingUtilities.invokeLater(() -> new PayDonationView(controller, donor).show());
             JDialog donations = await("FoodBridge - My donations", false);
-            SwingUtilities.invokeAndWait(() -> {
-                JTable table = components(donations, JTable.class).get(0);
-                for (int row = 0; row < table.getRowCount(); row++) {
-                    if (((Integer) table.getValueAt(row, 0)) == donationId) {
-                        table.setRowSelectionInterval(row, row); return;
+            boolean[] selected = { false };
+            for (int tries = 0; tries < 250 && !selected[0]; tries++) {
+                SwingUtilities.invokeAndWait(() -> {
+                    JTable table = components(donations, JTable.class).get(0);
+                    for (int row = 0; row < table.getRowCount(); row++) {
+                        if (((Integer) table.getValueAt(row, 0)) == donationId) {
+                            table.setRowSelectionInterval(row, row);
+                            selected[0] = true;
+                            return;
+                        }
                     }
-                }
-                throw new AssertionError("Donation missing from table");
-            });
+                });
+                if (!selected[0]) Thread.sleep(40);
+            }
+            if (!selected[0]) throw new AssertionError("Donation missing from table");
             SwingUtilities.invokeLater(() -> button(donations, "Receipt").doClick());
             String title = "FoodBridge - Receipt for donation #" + donationId;
             JDialog receipt = await(title, true);
