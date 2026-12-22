@@ -29,6 +29,7 @@ import foodbridge.patterns.command.CancelEventCommand;
 import foodbridge.patterns.command.Command;
 import foodbridge.patterns.command.CommandInvoker;
 import foodbridge.patterns.command.GrantPermissionCommand;
+import foodbridge.patterns.command.MacroCommand;
 import foodbridge.patterns.command.MarkAttendanceCommand;
 import foodbridge.patterns.command.RevokePermissionCommand;
 import foodbridge.patterns.command.ToggleUserActiveCommand;
@@ -227,6 +228,78 @@ public class CommandPatternTest {
         invoker.undoLast();
         check(adminController.getPermissions(limitedAdmin.getId()).contains(AdminPermission.MANAGE_EVENTS.key()),
                 "Undo RevokePermissionCommand should restore MANAGE_EVENTS");
+
+        // 6b. MacroCommand: bulk grant permission preset + transaction-style audit log + undo + atomic partial-failure rollback
+        int depthBeforeMacro = invoker.undoDepth();
+        int auditBeforeMacro = auditRepo.findRecent(200).size();
+        MacroCommand presetMacro = new MacroCommand(
+                "GrantPermissionPreset",
+                "Grant Operations preset to limitedAdmin",
+                List.of(
+                        new GrantPermissionCommand(adminController, limitedAdmin.getId(), AdminPermission.MANAGE_VOLUNTEERS.key()),
+                        new GrantPermissionCommand(adminController, limitedAdmin.getId(), AdminPermission.SEND_BROADCASTS.key()),
+                        new GrantPermissionCommand(adminController, limitedAdmin.getId(), AdminPermission.VIEW_REPORTS.key())));
+        invoker.execute(presetMacro);
+        check(invoker.undoDepth() == depthBeforeMacro + 1, "MacroCommand counts as 1 entry on undoStack");
+        check(adminController.hasPermission(limitedAdmin.getId(), AdminPermission.MANAGE_VOLUNTEERS.key())
+                && adminController.hasPermission(limitedAdmin.getId(), AdminPermission.SEND_BROADCASTS.key())
+                && adminController.hasPermission(limitedAdmin.getId(), AdminPermission.VIEW_REPORTS.key()),
+                "MacroCommand should grant all 3 preset permissions");
+        List<AuditLogEntry> afterMacroExec = auditRepo.findRecent(200);
+        check(afterMacroExec.size() == auditBeforeMacro + 5,
+                "MacroCommand execute should log BEGIN + 3 sub-commands + COMMITTED");
+        check("COMMITTED GrantPermissionPreset".equals(afterMacroExec.get(0).getDescription())
+                && AuditLogEntry.EXECUTE.equals(afterMacroExec.get(0).getStatus()),
+                "MacroCommand execute should end with COMMITTED + macroName");
+        check(afterMacroExec.subList(1, 4).stream().allMatch(
+                e -> "GrantPermission".equals(e.getCommandName()) && AuditLogEntry.EXECUTE.equals(e.getStatus())),
+                "MacroCommand execute should log each sub-command individually");
+        check("BEGIN GrantPermissionPreset".equals(afterMacroExec.get(4).getDescription())
+                && AuditLogEntry.EXECUTE.equals(afterMacroExec.get(4).getStatus()),
+                "MacroCommand execute should start with BEGIN + macroName");
+
+        int auditBeforeMacroUndo = afterMacroExec.size();
+        invoker.undoLast();
+        check(!adminController.hasPermission(limitedAdmin.getId(), AdminPermission.MANAGE_VOLUNTEERS.key())
+                && !adminController.hasPermission(limitedAdmin.getId(), AdminPermission.SEND_BROADCASTS.key())
+                && !adminController.hasPermission(limitedAdmin.getId(), AdminPermission.VIEW_REPORTS.key()),
+                "Single Undo of MacroCommand should revoke all 3 preset permissions in reverse order");
+        List<AuditLogEntry> afterMacroUndo = auditRepo.findRecent(200);
+        check(afterMacroUndo.size() == auditBeforeMacroUndo + 5,
+                "MacroCommand undo should log BEGIN UNDO + 3 sub-commands + COMMITTED UNDO");
+        check("COMMITTED UNDO GrantPermissionPreset".equals(afterMacroUndo.get(0).getDescription())
+                && AuditLogEntry.UNDO.equals(afterMacroUndo.get(0).getStatus()),
+                "MacroCommand undo should end with COMMITTED UNDO + macroName");
+        check("BEGIN UNDO GrantPermissionPreset".equals(afterMacroUndo.get(4).getDescription())
+                && AuditLogEntry.UNDO.equals(afterMacroUndo.get(4).getStatus()),
+                "MacroCommand undo should start with BEGIN UNDO + macroName");
+
+        // Partial failure inside MacroCommand rolls back step #1 automatically and logs BEGIN -> step 1 -> ROLLED_BACK
+        int auditBeforeFailMacro = afterMacroUndo.size();
+        MacroCommand failingMacro = new MacroCommand(
+                "FailingPreset",
+                "Step 1 grants MANAGE_LOOKUPS, Step 2 fails on duplicate MANAGE_EVENTS",
+                List.of(
+                        new GrantPermissionCommand(adminController, limitedAdmin.getId(), AdminPermission.MANAGE_LOOKUPS.key()),
+                        new GrantPermissionCommand(adminController, limitedAdmin.getId(), AdminPermission.MANAGE_EVENTS.key())));
+        expects(IllegalStateException.class, () -> invoker.execute(failingMacro),
+                "MacroCommand should fail when a sub-command throws");
+        check(!adminController.hasPermission(limitedAdmin.getId(), AdminPermission.MANAGE_LOOKUPS.key()),
+                "Failed MacroCommand must automatically roll back earlier sub-commands");
+        check(invoker.undoDepth() == depthBeforeMacro,
+                "Failed MacroCommand must not be pushed onto undoStack");
+        List<AuditLogEntry> afterFailMacro = auditRepo.findRecent(200);
+        check(afterFailMacro.size() == auditBeforeFailMacro + 3,
+                "Failed MacroCommand should log BEGIN + completed step 1 + ROLLED_BACK");
+        check("ROLLED_BACK FailingPreset".equals(afterFailMacro.get(0).getDescription())
+                && AuditLogEntry.UNDO.equals(afterFailMacro.get(0).getStatus()),
+                "Failed MacroCommand should end with ROLLED_BACK + macroName");
+        check("GrantPermission".equals(afterFailMacro.get(1).getCommandName())
+                && AuditLogEntry.EXECUTE.equals(afterFailMacro.get(1).getStatus()),
+                "Completed sub-command before failure should be logged");
+        check("BEGIN FailingPreset".equals(afterFailMacro.get(2).getDescription())
+                && AuditLogEntry.EXECUTE.equals(afterFailMacro.get(2).getStatus()),
+                "Failed MacroCommand should start with BEGIN + macroName");
 
         // 7. AssignVolunteerCommand & UnassignVolunteerCommand (using PickupController)
         DonationDetails details = new DonationDetails();

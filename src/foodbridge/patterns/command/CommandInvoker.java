@@ -30,11 +30,18 @@ public class CommandInvoker {
 
     public synchronized void execute(Command command) {
         Objects.requireNonNull(command, "Command is required.");
+        if (command instanceof MacroCommand macro) {
+            macro.execute(this::recordAudit);
+            if (macro.isUndoable()) {
+                undoStack.push(macro);
+            }
+            return;
+        }
         command.execute();
         if (command.isUndoable()) {
             undoStack.push(command);
         }
-        recordAudit(command, AuditLogEntry.EXECUTE);
+        recordAudit(command.getName(), command.getDescription(), AuditLogEntry.EXECUTE);
     }
 
     public synchronized Command undoLast() {
@@ -44,10 +51,15 @@ public class CommandInvoker {
         }
 
         Command command = undoStack.peek();
+        if (command instanceof MacroCommand macro) {
+            macro.undo(this::recordAudit);
+            undoStack.pop();
+            return macro;
+        }
         command.undo();
         undoStack.pop();
 
-        recordAudit(command, AuditLogEntry.UNDO);
+        recordAudit(command.getName(), command.getDescription(), AuditLogEntry.UNDO);
         return command;
     }
 
@@ -75,9 +87,9 @@ public class CommandInvoker {
         return auditRepository.findByActor(actorUserId);
     }
 
-    private void recordAudit(Command command, String status) {
+    private void recordAudit(String commandName, String description, String status) {
         User current = authController.getCurrentUser();
         Integer actorId = current != null && current.getId() > 0 ? current.getId() : null;
-        auditRepository.record(actorId, command.getName(), command.getDescription(), status);
+        auditRepository.record(actorId, commandName, description, status);
     }
 }
