@@ -6,11 +6,16 @@ import foodbridge.models.donations.Donation;
 import foodbridge.models.donations.DonationDetails;
 import foodbridge.models.donations.DonationProcessingResult;
 import foodbridge.models.donations.Receipt;
+import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.lookups.DonationStatus;
 import foodbridge.models.lookups.FoodCategory;
 import foodbridge.models.lookups.Unit;
 import foodbridge.patterns.decorator.ReceiptOptions;
+import foodbridge.patterns.facade.DonationWorkflowFacade;
+import foodbridge.patterns.facade.DonationWorkflowResult;
+import foodbridge.patterns.proxy.AccessGuard;
+import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.AreaRepository;
 import foodbridge.repositories.DonationRepository;
 import foodbridge.repositories.DonationStatusRepository;
@@ -26,17 +31,32 @@ public class DonationController {
     private DonationService donationService;
     private ReceiptService receiptService;
     private DonationRepository donationRepository;
-    private DonationStatusRepository donationStatusRepository;
     private FoodCategoryRepository foodCategoryRepository;
     private UnitRepository unitRepository;
+    private final DonationStatusRepository donationStatusRepository;
+    private final DonationWorkflowFacade facade;
+    /** Null for the no-argument constructor (donor screens); the admin methods then refuse to run. */
+    private final AccessGuard guard;
 
+    /** Donor use and tests. The admin methods (listAllDonations, ...) need the AuthController constructor. */
     public DonationController() {
+        this((AccessGuard) null);
+    }
+
+    /** Admin screens: the admin methods check the live login session and MANAGE_DONATIONS. */
+    public DonationController(AuthController auth) {
+        this(new AccessGuard(auth, AdminOperationsFactory.create()));
+    }
+
+    private DonationController(AccessGuard guard) {
+        this.guard = guard;
         donationRepository = new DonationRepository();
-        donationService = new DonationService(donationRepository);
         donationStatusRepository = new DonationStatusRepository();
+        donationService = new DonationService(donationRepository);
         foodCategoryRepository = new FoodCategoryRepository();
         unitRepository = new UnitRepository();
         receiptService = new ReceiptService();
+        facade = new DonationWorkflowFacade();
     }
 
     /** type is "money" or "food"; DonationService picks the matching DonationFactory. */
@@ -61,17 +81,67 @@ public class DonationController {
         return donationService.processMoneyDonation(donationId);
     }
 
-    /** Returns false if the donation is no longer Posted. */
+    /**
+     * Cancels without an owner check (admin use) through the facade, so a food donation's pickup task is
+     * cancelled and the notifications are sent too. Returns false if the donation is no longer Posted.
+     */
     public boolean cancelDonation(int donationId) {
-        Donation donation = donationRepository.findById(donationId);
-        if (donation == null) {
-            throw new IllegalArgumentException("No donation with id " + donationId);
+        return facade.adminCancel(donationId);
+    }
+
+    /** Facade: create a money donation, pay it and build its receipt in one call. */
+    public DonationWorkflowResult donateAndPay(DonationDetails details, ReceiptOptions options) {
+        return facade.donateAndPay(details, options);
+    }
+
+    /** Facade: create a food donation (opens its pickup task) and notify the donor. Returns the donation id. */
+    public int donateFood(DonationDetails details) {
+        return facade.donateFood(details);
+    }
+
+    /**
+     * Facade: cancel a donor's own donation, including its pickup task. Returns false if it is no longer Posted;
+     * throws IllegalArgumentException if it is not this donor's.
+     */
+    public boolean cancelDonation(int donationId, int donorId) {
+        return facade.cancelDonation(donationId, donorId);
+    }
+
+    /** Facade: marks overdue Posted food donations Expired. Returns how many were expired. */
+    public int expireOverdue() {
+        return facade.expireOverdueDonations();
+    }
+
+    // ---- admin (ManageDonationsView): AccessGuard checks the admin's MANAGE_DONATIONS permission ----------
+
+    /** Every donation, newest first. */
+    public List<Donation> listAllDonations() {
+        requireManageDonations();
+        return facade.listAllDonations();
+    }
+
+    public List<DonationStatus> listDonationStatuses() {
+        requireManageDonations();
+        return donationStatusRepository.findAll();
+    }
+
+    /** Cancels any donation (and its pickup task). Returns false if it is no longer Posted. */
+    public boolean adminCancelDonation(int donationId) {
+        requireManageDonations();
+        return facade.adminCancel(donationId);
+    }
+
+    /** The admin's "Run expiry check". Returns how many donations were expired. */
+    public int adminExpireOverdue() {
+        requireManageDonations();
+        return facade.expireOverdueDonations();
+    }
+
+    private void requireManageDonations() {
+        if (guard == null) {
+            throw new SecurityException("Access denied: admin donation tools need a logged-in session.");
         }
-        if (!donation.cancel(donationStatusRepository.findByName(DonationStatus.CANCELLED))) {
-            return false;
-        }
-        donationRepository.save(donation);
-        return true;
+        guard.requireAdminPermission(AdminPermission.MANAGE_DONATIONS);
     }
 
     public List<FoodCategory> listFoodCategories() {

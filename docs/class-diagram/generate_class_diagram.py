@@ -29,11 +29,12 @@ COLORS = {
     "strategy": ("#D9822B", "#FFE3CC"),
     "observer": ("#3A7BC8", "#D3E8FA"),
     "decorator": ("#C2527A", "#FBD9E3"),
+    "facade": ("#B8960C", "#FFF6C2"),
 }
 INK = "#000000"
 LINE = "#333333"
 LEGEND = [("singleton", "Singleton"), ("factory", "Factory Method"), ("strategy", "Strategy"),
-          ("observer", "Observer"), ("decorator", "Decorator"), ("model", "Core domain classes (no pattern)")]
+          ("observer", "Observer"), ("decorator", "Decorator"), ("facade", "Facade"), ("model", "Core domain classes (no pattern)")]
 
 # --- Classes, in family order. ELK keeps this left-to-right order where it can. ---------------------
 CLASSES = []
@@ -48,11 +49,12 @@ def cls(name, role, stereotype=None, fields=(), methods=(), tags=(), abstract=Fa
 cls("Views", "mvc", "View layer", fields=[
     "View (interface), ModuleView (abstract), HomeView, BackBar, DatePicker, SwingSupport",
     "LoginView, RegisterView, ProfileView, NotificationsView",
-    "AddDonationView, PayDonationView, ReceiptView",
+    "AddDonationView, PayDonationView, ReceiptView, DialogTask",
     "VolunteerPanelView, VolunteerProfileView, PickupTasksView,",
     "EventRegistrationView, HoursCertificateView",
     "BeneficiaryProfileView, DonationRequestView, ReceivedDistributionsView",
-    "ManageUsersView, ManageBeneficiariesView, ManageEventsView, ImpactReportView, VolunteerAssignmentView,",
+    "ManageUsersView, ManageBeneficiariesView, ManageDonationsView, ManageEventsView, ImpactReportView,",
+    "VolunteerAssignmentView,",
     "AdminPermissionsView",
     "AreaView, DonationStatusView, EventTypeView, FoodCategoryView, UnitView, LookupTableDialog"])
 cls("Controllers", "mvc", "Controller layer", fields=[
@@ -114,6 +116,29 @@ cls("FoodDonation", "factory", tags=[("factory", "ConcreteProduct")],
     methods=["+ FoodDonation(donor: Donor)", "+ addItem(item: FoodItem): void", "+ removeItem(itemId: int): void",
              "+ getItems(): List<FoodItem>", "+ getTotalQuantity(): double", "+ isExpired(): boolean",
              "+ getType(): String", "+ getDetails(): String"])
+
+# Facade: donation workflows
+cls("DonationWorkflowFacade", "facade", tags=[("facade", "Facade")],
+    fields=["- donationService: DonationService", "- receiptService: ReceiptService",
+            "- pickupTaskRepository: PickupTaskRepository", "- communicationService: CommunicationService",
+            "- donationRepository: DonationRepository", "- donationStatusRepository: DonationStatusRepository"],
+    methods=["+ DonationWorkflowFacade()",
+             "+ donateAndPay(details: DonationDetails, options: ReceiptOptions): DonationWorkflowResult",
+             "+ donateFood(details: DonationDetails): int",
+             "+ cancelDonation(donationId: int, donorId: int): boolean",
+             "+ adminCancel(donationId: int): boolean", "+ expireOverdueDonations(): int",
+             "+ listAllDonations(): List<Donation>",
+             "- cancel(donation: Donation): boolean",
+             "- closeTaskOrUndo(donation: Donation, previous: DonationStatus, what: String): Integer",
+             "- cancelOpenPickupTask(donationId: int): Integer", "- requireDonation(donationId: int): Donation",
+             "- notifyQuietly(userId: int, body: String): void"])
+cls("DonationWorkflowResult", "facade", "helper",
+    fields=["- donationId: int {final}", "- successful: boolean {final}", "- paymentReference: String {final}",
+            "- receiptText: String {final}", "- message: String {final}"],
+    methods=["+ DonationWorkflowResult(donationId: int, successful: boolean, paymentReference: String,",
+             "    receiptText: String, message: String)"])
+cls("CommunicationService", "mvc", "Service layer",
+    methods=["+ notifyUser(userId: int, subject: String, body: String, channel: String): DeliveryReceipt"])
 
 # Decorator: receipts
 cls("ReceiptService", "decorator", tags=[("decorator", "Client")],
@@ -428,6 +453,16 @@ extends("HoursBreakdownDecorator", "CertificateDecorator")
 extends("SignatureDecorator", "CertificateDecorator")
 assoc("BasicCertificate", "Certificate", "", "", "1")
 assoc("HoursBreakdownDecorator", "VolunteerHours", "", "", "0..*")
+
+# Facade
+assoc("Controllers", "DonationWorkflowFacade", "DonationController", "", "1")
+assoc("DonationWorkflowFacade", "DonationService", "donationService", "", "1")
+assoc("DonationWorkflowFacade", "ReceiptService", "receiptService", "", "1")
+assoc("DonationWorkflowFacade", "CommunicationService", "communicationService", "", "1")
+assoc("DonationWorkflowFacade", "Repositories", "donationRepository", "", "1")
+assoc("DonationWorkflowFacade", "Repositories", "donationStatusRepository", "", "1")
+assoc("DonationWorkflowFacade", "Repositories", "pickupTaskRepository", "", "1")
+uses("DonationWorkflowFacade", "DonationWorkflowResult", "create")
 
 # Observer
 assoc("EventService", "EventPublisher", "", "", "1")

@@ -14,6 +14,7 @@ import java.util.List;
 
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -36,6 +37,8 @@ import foodbridge.models.lookups.Area;
 import foodbridge.models.lookups.FoodCategory;
 import foodbridge.models.lookups.Unit;
 import foodbridge.models.users.Donor;
+import foodbridge.patterns.decorator.ReceiptOptions;
+import foodbridge.patterns.facade.DonationWorkflowResult;
 import foodbridge.views.BackBar;
 import foodbridge.views.DatePicker;
 import foodbridge.views.Dialogs;
@@ -50,9 +53,12 @@ public class AddDonationView implements View {
     private final DonationController donationController;
     private final Donor donor;
     private final JDialog dialog;
+    private final DialogTask tasks;
 
     private final JTextField amountField = new JTextField(14);
     private final JComboBox<String> methodBox = new JComboBox<>(MoneyDonation.METHODS.toArray(new String[0]));
+    private final JCheckBox thankYou = new JCheckBox("Thank-you message", true);
+    private final JCheckBox taxInfo = new JCheckBox("Tax information", true);
 
     private final List<FoodItem> items = new ArrayList<>();
     private final DefaultTableModel itemsModel = new DefaultTableModel(
@@ -79,6 +85,7 @@ public class AddDonationView implements View {
         this.donor = donor;
         this.dialog = new JDialog(WindowManager.getMainWindow(), "FoodBridge - Add donation",
                 Dialog.ModalityType.APPLICATION_MODAL);
+        this.tasks = new DialogTask(dialog);
 
         itemExpiry.setMinDate(LocalDate.now());
         expiryField.setMinDate(LocalDate.now());
@@ -105,28 +112,31 @@ public class AddDonationView implements View {
         WindowManager.positionWindow(dialog, 960, 620, 820, 520);
     }
 
+    private record FormData(List<Unit> units, List<FoodCategory> categories, List<Area> areas) { }
+
+    /**
+     * The lists load on a worker thread. The task is started before the modal dialog opens; its result is
+     * applied on the event thread once the dialog is showing. If it fails the dialog is closed again.
+     */
     @Override
     public void show() {
-        try {
+        tasks.run(() -> new FormData(donationController.listUnits(), donationController.listFoodCategories(),
+                donationController.listAreas()), data -> {
             itemUnit.removeAllItems();
             itemCategory.removeAllItems();
             areaBox.removeAllItems();
-            for (Unit u : donationController.listUnits()) {
-                itemUnit.addItem(u);
-            }
-            for (FoodCategory c : donationController.listFoodCategories()) {
-                itemCategory.addItem(c);
-            }
-            for (Area a : donationController.listAreas()) {
+            data.units().forEach(itemUnit::addItem);
+            data.categories().forEach(itemCategory::addItem);
+            for (Area a : data.areas()) {
                 areaBox.addItem(a);
                 if (donor.getArea() != null && donor.getArea().getId() == a.getId()) {
                     areaBox.setSelectedItem(a);
                 }
             }
-        } catch (RuntimeException ex) {
-            Dialogs.error(dialog, "Cannot Load Form", ex.getMessage());
-            return;
-        }
+        }, error -> {
+            Dialogs.error(dialog, "Cannot Load Form", error.getMessage());
+            dialog.dispose();
+        });
         dialog.setVisible(true);
     }
 
@@ -138,18 +148,35 @@ public class AddDonationView implements View {
         form.setOpaque(false);
         addRow(form, 0, "Amount", amountField);
         addRow(form, 1, "Payment method", methodBox);
+        UITheme.styleInput(thankYou);
+        UITheme.styleInput(taxInfo);
+        JPanel receiptChecks = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+        receiptChecks.setOpaque(false);
+        receiptChecks.add(thankYou);
+        receiptChecks.add(taxInfo);
+        addRow(form, 2, "Receipt options", receiptChecks);
 
-        JButton save = UITheme.primaryButton("Save money donation");
+        JButton save = UITheme.primaryButton("Donate & Pay");
         save.addActionListener(e -> {
             try {
                 DonationDetails details = new DonationDetails();
                 details.setDonor(donor);
                 details.setAmount(new BigDecimal(amountField.getText().trim()));
                 details.setMethod((String) methodBox.getSelectedItem());
-                int id = donationController.createDonation("money", details);
-                Dialogs.success(dialog, "Donation Saved",
-                        "Money donation #" + id + " saved (Posted, unpaid).\nYou can pay it from 'My donations'.");
-                dialog.dispose();
+                ReceiptOptions options = new ReceiptOptions(thankYou.isSelected(), taxInfo.isSelected());
+                tasks.run("Cannot Save", () -> donationController.donateAndPay(details, options), result -> {
+                    if (!result.isSuccessful()) {
+                        Dialogs.warning(dialog, "Payment Declined", result.getMessage()
+                                + "\nDonation #" + result.getDonationId()
+                                + " was saved; you can pay it from 'My donations'.");
+                    } else if (result.getReceiptText() == null) {
+                        Dialogs.warning(dialog, "Payment Successful", result.getMessage());
+                    } else {
+                        Dialogs.textPreview(dialog, "Receipt for donation #" + result.getDonationId(),
+                                result.getReceiptText(), null, null);
+                    }
+                    dialog.dispose();
+                });
             } catch (NumberFormatException ex) {
                 Dialogs.error(dialog, "Invalid Amount", "Enter a valid amount, e.g. 500.");
             } catch (RuntimeException ex) {
@@ -268,14 +295,15 @@ public class AddDonationView implements View {
         try {
             DonationDetails details = new DonationDetails();
             details.setDonor(donor);
-            details.setItems(items);
+            details.setItems(new ArrayList<>(items));
             details.setExpiryDate(expiryField.getDate());
             details.setArea((Area) areaBox.getSelectedItem());
             details.setPickupWindow(pickupField.getText().isBlank() ? null : pickupField.getText().trim());
-            int id = donationController.createDonation("food", details);
-            Dialogs.success(dialog, "Donation Saved",
-                    "Food donation #" + id + " saved with " + items.size() + " item(s).");
-            dialog.dispose();
+            int count = items.size();
+            tasks.run("Cannot Save", () -> donationController.donateFood(details), id -> {
+                Dialogs.success(dialog, "Donation Saved", "Food donation #" + id + " saved with " + count + " item(s).");
+                dialog.dispose();
+            });
         } catch (RuntimeException ex) {
             Dialogs.error(dialog, "Cannot Save", ex.getMessage());
         }

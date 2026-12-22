@@ -4,11 +4,13 @@ import java.time.LocalDate;
 import java.util.List;
 import foodbridge.controllers.*;
 import foodbridge.models.donations.FoodDonation;
+import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.lookups.*;
 import foodbridge.models.operations.*;
 import foodbridge.models.users.*;
 import foodbridge.patterns.singleton.DatabaseManager;
 import foodbridge.repositories.*;
+import foodbridge.services.AdminService;
 
 /** Integration tests. Run ONLY against an isolated foodbridge_beneficiary_test database. */
 public class BeneficiaryModuleTest {
@@ -41,6 +43,9 @@ public class BeneficiaryModuleTest {
         AuthController beneficiarySession=new AuthController(),adminSession=new AuthController();
         Beneficiary b1=addBeneficiary(beneficiarySession,"beneficiary-one"),b2=addBeneficiary(beneficiarySession,"beneficiary-two");
         Admin admin=new Admin(); admin.setName("Admin"); admin.changeEmail("admin@example.test"); adminSession.register(admin,PASSWORD);
+        AdminService adminService=new AdminService();
+        adminService.addPermission(admin.getId(),AdminPermission.MANAGE_BENEFICIARIES.key());
+        adminService.addPermission(admin.getId(),AdminPermission.VIEW_REPORTS.key());
         beneficiarySession.login(b1.getEmail(),PASSWORD); adminSession.login(admin.getEmail(),PASSWORD);
         BeneficiaryController self=new BeneficiaryController(beneficiarySession),management=new BeneficiaryController(adminSession);
         AdminRepository permissions = new AdminRepository();

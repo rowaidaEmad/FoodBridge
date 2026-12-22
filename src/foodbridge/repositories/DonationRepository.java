@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -83,12 +84,12 @@ public class DonationRepository implements Repository<Donation> {
         }
     }
 
-    /** Food donations that can still be delivered (not Cancelled), newest first; used by the beneficiary module. */
+    /** Food donations that can still be delivered (not Cancelled or Expired), newest first; used by the beneficiary module. */
     public List<FoodDonation> findFoodDonations() {
         return findFood("", 0);
     }
 
-    /** Returns null if the donation does not exist, is not food, or was cancelled. */
+    /** Returns null if the donation does not exist, is not food, or was cancelled or expired. */
     public FoodDonation findFoodById(int id) {
         List<FoodDonation> found = findFood(" AND d.id = ?", id);
         return found.isEmpty() ? null : found.get(0);
@@ -96,12 +97,13 @@ public class DonationRepository implements Repository<Donation> {
 
     private List<FoodDonation> findFood(String filter, int id) {
         List<FoodDonation> list = new ArrayList<>();
-        String sql = SELECT_DONATIONS + " WHERE d.donation_type = 'FOOD' AND s.name <> ?" + filter
+        String sql = SELECT_DONATIONS + " WHERE d.donation_type = 'FOOD' AND s.name NOT IN (?, ?)" + filter
                 + " ORDER BY d.id DESC";
         try (Connection c = db.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, DonationStatus.CANCELLED);
+            ps.setString(2, DonationStatus.EXPIRED);
             if (id > 0) {
-                ps.setInt(2, id);
+                ps.setInt(3, id);
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -110,6 +112,25 @@ public class DonationRepository implements Repository<Donation> {
             }
         } catch (SQLException e) {
             throw new RuntimeException("Could not load food donations: " + e.getMessage(), e);
+        }
+        return list;
+    }
+
+    /** Posted food donations whose expiry date is before the given day (one query), oldest first. */
+    public List<FoodDonation> findPostedFoodExpiredBefore(LocalDate day) {
+        List<FoodDonation> list = new ArrayList<>();
+        String sql = SELECT_DONATIONS
+                + " WHERE d.donation_type = 'FOOD' AND s.name = ? AND f.expiry_date < ? ORDER BY d.id";
+        try (Connection c = db.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, DonationStatus.POSTED);
+            ps.setDate(2, Date.valueOf(day));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add((FoodDonation) map(c, rs, loadDonor(rs.getInt("donor_id"))));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Could not load expired donations: " + e.getMessage(), e);
         }
         return list;
     }
