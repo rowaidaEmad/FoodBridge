@@ -64,12 +64,17 @@ public class PickupTaskService {
         PickupTask task = requireOwnTask(taskId, volunteerId);
         task.markDelivered();
         pickupTaskRepository.completeDelivery(task);
-        try {
-            notificationRepository.add(new Notification(task.getBeneficiary().getId(),
-                    "Food from donation #" + task.getDonation().getId() + " was delivered to you (pickup task #"
-                            + taskId + ")."));
-        } catch (RuntimeException e) {
-            System.out.println("[PICKUP] Delivery saved, but the beneficiary could not be notified: " + e.getMessage());
+        if (task.getBeneficiary() != null) {
+            try {
+                communicationService.notifyUser(task.getBeneficiary().getId(),
+                        "Delivery completed",
+                        "Food from donation #" + task.getDonation().getId()
+                                + " was delivered to you (pickup task #" + taskId + ").",
+                        "IN_APP");
+            } catch (RuntimeException e) {
+                System.out.println("[PICKUP] Delivery saved, but the beneficiary could not be notified: "
+                        + e.getMessage());
+            }
         }
     }
 

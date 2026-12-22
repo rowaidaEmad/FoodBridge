@@ -219,11 +219,7 @@ public class HomeView implements View {
                     () -> new ManageEventsView(new EventController(authController), commandInvoker)));
             coreGrid.add(dialogTile("V", UITheme.WARNING_SOFT, UITheme.WARNING, "Assign volunteers", false,
                     () -> WindowManager.openSingleton("assign-volunteers",
-<<<<<<< HEAD
-                            () -> new VolunteerAssignmentView(new VolunteerController(),
-=======
                             () -> new VolunteerAssignmentView(new VolunteerController(authController),
->>>>>>> origin/Merged
                                     new PickupController(authController),
                                     new EventController(authController), commandInvoker))));
             coreGrid.add(moduleTile("D", UITheme.WARNING_SOFT, UITheme.WARNING, "Manage donations", false,

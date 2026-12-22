@@ -9,8 +9,6 @@ import foodbridge.patterns.proxy.AccessGuard;
 import foodbridge.patterns.proxy.remote.AdminOperationsFactory;
 import foodbridge.repositories.AreaRepository;
 import foodbridge.repositories.VolunteerRepository;
-import foodbridge.patterns.proxy.AccessGuard;
-import foodbridge.services.AdminService;
 import foodbridge.services.PickupTaskService;
 
 /**
@@ -23,16 +21,6 @@ public class PickupController {
 
     public PickupController(AuthController authController) {
         this.guard = new AccessGuard(authController, AdminOperationsFactory.create());
-    }
-
-    private final AccessGuard guard;
-
-    public PickupController() {
-        this(new AuthController());
-    }
-
-    public PickupController(AuthController auth) {
-        guard = new AccessGuard(auth, new AdminService());
     }
 
     public List<PickupTask> listAll() {
