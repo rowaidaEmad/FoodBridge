@@ -21,10 +21,12 @@
 <text x="4240" y="176" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0f172a">Command  –  Invoker / Command / ConcreteCommand</text>
 <rect x="3980" y="230" width="520" height="60" rx="6" ry="6" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
 <text x="4240" y="266" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0f172a">Adapter  –  Client / Target / Adapter / Adaptee</text>
-<rect x="3980" y="410" width="520" height="60" rx="6" ry="6" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
-<text x="4240" y="446" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0f172a">Remote Proxy  –  gRPC Client Stub / Server Endpoint</text>
 <rect x="4560" y="-40" width="520" height="60" rx="6" ry="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
 <text x="4820" y="-4" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0f172a">Facade  –  Unified Donation Workflow</text>
+<rect x="4560" y="50" width="520" height="60" rx="6" ry="6" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+<text x="4820" y="86" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0f172a">Remote Proxy  –  gRPC Client Stub / Server Endpoint</text>
+<rect x="4560" y="140" width="520" height="60" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2"/>
+<text x="4820" y="176" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0f172a">Iterator  –  Aggregate / Iterator / ConcreteIterator</text>
 
 
 <rect x="148" y="392" width="360" height="32" rx="6" ry="6" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
@@ -824,5 +826,151 @@
 <text x="975.0" y="630" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#111827">cancel()  from Pending</text>
 <path d="M710 528v140H1940v-140M1934 539l6-11 6 11" fill="none" stroke="#a16207" stroke-width="2"/>
 <text x="1325.0" y="660" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#111827">cancel()  from Assigned</text>
+</g>
+<g id="iterator-pattern" transform="translate(2460 5060)">
+<defs>
+  <marker id="iter-impl" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="13" markerHeight="13" orient="auto">
+    <path d="M 1 1 L 13 7 L 1 13 Z" fill="#ffffff" stroke="#7e22ce" stroke-width="1.8"/>
+  </marker>
+  <marker id="iter-open" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" orient="auto">
+    <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#7e22ce" stroke-width="1.8"/>
+  </marker>
+</defs>
+<text x="0" y="42" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#111827">Iterator – Aggregate / Iterator / ConcreteIterator (event schedule traversal)</text>
+
+<!-- Aggregate Interface -->
+<text x="240" y="77" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[Aggregate]</text>
+<rect x="240" y="85" width="450" height="165" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="465.0" y="110" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" font-style="italic" fill="#0f172a">«interface» EventAggregate</text>
+<line x1="240" y1="124" x2="690" y2="124" stroke="#7e22ce" stroke-width="2"/>
+<line x1="240" y1="138" x2="690" y2="138" stroke="#7e22ce" stroke-width="2"/>
+<text x="254" y="172" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#111827">+ createIterator(): EventIterator</text>
+<text x="254" y="200" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#111827">+ createUpcomingIterator(): EventIterator</text>
+
+<!-- Client (Reference Copy) -->
+<text x="870" y="77" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1e3a8a">«reference copy»  [Client]</text>
+<rect x="870" y="85" width="470" height="165" rx="6" ry="6" fill="#e6f2fc" stroke="#3a7bc8" stroke-width="2.2" stroke-dasharray="9 6"/>
+<text x="1105.0" y="110" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">ManageEventsView / EventRegistrationView</text>
+<line x1="870" y1="124" x2="1340" y2="124" stroke="#3a7bc8" stroke-width="2"/>
+<text x="884" y="146" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- eventController: EventController</text>
+<text x="884" y="167" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- volunteerController: VolunteerController</text>
+<line x1="870" y1="181" x2="1340" y2="181" stroke="#3a7bc8" stroke-width="2"/>
+<text x="884" y="205" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ refresh(): void  (populates tables via EventIterator)</text>
+<text x="884" y="230" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-style="italic" fill="#475569">while (it.hasNext()) { Event e = it.next(); }</text>
+
+<!-- Iterator Interface -->
+<text x="1610" y="77" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[Iterator]</text>
+<rect x="1610" y="85" width="360" height="165" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="1790.0" y="110" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" font-style="italic" fill="#0f172a">«interface» EventIterator</text>
+<line x1="1610" y1="124" x2="1970" y2="124" stroke="#7e22ce" stroke-width="2"/>
+<line x1="1610" y1="138" x2="1970" y2="138" stroke="#7e22ce" stroke-width="2"/>
+<text x="1624" y="172" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#111827">+ hasNext(): boolean</text>
+<text x="1624" y="200" font-family="Arial, Helvetica, sans-serif" font-size="13.5" fill="#111827">+ next(): Event</text>
+
+<!-- Element (Reference Copy) -->
+<text x="2180" y="77" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1e3a8a">«reference copy»  [Element]</text>
+<rect x="2180" y="85" width="330" height="165" rx="6" ry="6" fill="#e6f2fc" stroke="#3a7bc8" stroke-width="2.2" stroke-dasharray="9 6"/>
+<text x="2345.0" y="110" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">Event</text>
+<line x1="2180" y1="124" x2="2510" y2="124" stroke="#3a7bc8" stroke-width="2"/>
+<text x="2194" y="146" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- id: int   |   - title: String</text>
+<text x="2194" y="168" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- date: LocalDateTime</text>
+<text x="2194" y="190" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- requiredSkill: String</text>
+<text x="2194" y="212" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- status: String   |   - type: EventType</text>
+
+<!-- Top-row horizontal dependencies (0 crossings) -->
+<path d="M 870 168 H 690" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<text x="780.0" y="157" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" fill="#581c87">«uses»</text>
+<path d="M 1340 168 H 1610" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<text x="1475.0" y="157" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" fill="#581c87">«iterates»</text>
+<path d="M 1970 168 H 2180" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<text x="2075.0" y="157" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" fill="#581c87">«returns»</text>
+
+<!-- ConcreteAggregate 1: VolunteerEventSchedule (backed by List<EventRegistration>) -->
+<text x="0" y="382" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[ConcreteAggregate]</text>
+<rect x="0" y="390" width="450" height="190" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="225.0" y="415" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">VolunteerEventSchedule</text>
+<line x1="0" y1="429" x2="450" y2="429" stroke="#7e22ce" stroke-width="2"/>
+<text x="14" y="451" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- registrations: List&lt;EventRegistration&gt;</text>
+<line x1="0" y1="465" x2="450" y2="465" stroke="#7e22ce" stroke-width="2"/>
+<text x="14" y="489" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ createIterator(): EventIterator</text>
+<text x="14" y="512" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ createUpcomingIterator(): EventIterator</text>
+<text x="14" y="560" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-style="italic" fill="#475569">backed by EventRegistration rows</text>
+
+<!-- ConcreteAggregate 2: EventCatalog (backed by List<Event>) -->
+<text x="490" y="382" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[ConcreteAggregate]</text>
+<rect x="490" y="390" width="430" height="190" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="705.0" y="415" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">EventCatalog</text>
+<line x1="490" y1="429" x2="920" y2="429" stroke="#7e22ce" stroke-width="2"/>
+<text x="504" y="451" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- events: List&lt;Event&gt;</text>
+<line x1="490" y1="465" x2="920" y2="465" stroke="#7e22ce" stroke-width="2"/>
+<text x="504" y="489" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ createIterator(): EventIterator</text>
+<text x="504" y="512" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ createUpcomingIterator(): EventIterator</text>
+<text x="504" y="535" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ createSkillMatchedIterator(v: Volunteer)</text>
+<text x="504" y="562" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-style="italic" fill="#475569">backed by Event rows</text>
+
+<!-- Realization bus from 2 ConcreteAggregates up to EventAggregate -->
+<path d="M 225 390 V 325 H 705 V 390" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="8 6"/>
+<path d="M 465 325 V 250" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#iter-impl)"/>
+
+<!-- ConcreteIterator 1: EventListIterator -->
+<text x="1010" y="382" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[ConcreteIterator]</text>
+<rect x="1010" y="390" width="360" height="190" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="1190.0" y="415" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">EventListIterator</text>
+<line x1="1010" y1="429" x2="1370" y2="429" stroke="#7e22ce" stroke-width="2"/>
+<text x="1024" y="451" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- events: List&lt;Event&gt;   |   - cursor: int</text>
+<line x1="1010" y1="465" x2="1370" y2="465" stroke="#7e22ce" stroke-width="2"/>
+<text x="1024" y="489" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ hasNext(): boolean</text>
+<text x="1024" y="512" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ next(): Event</text>
+<text x="1024" y="560" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-style="italic" fill="#475569">sequential traversal of all events</text>
+
+<!-- ConcreteIterator 2: UpcomingEventIterator -->
+<text x="1415" y="382" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[ConcreteIterator]</text>
+<rect x="1415" y="390" width="390" height="190" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="1610.0" y="415" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">UpcomingEventIterator</text>
+<line x1="1415" y1="429" x2="1805" y2="429" stroke="#7e22ce" stroke-width="2"/>
+<text x="1429" y="451" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- upcoming: List&lt;Event&gt;   |   - cursor: int</text>
+<line x1="1415" y1="465" x2="1805" y2="465" stroke="#7e22ce" stroke-width="2"/>
+<text x="1429" y="489" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ hasNext(): boolean</text>
+<text x="1429" y="512" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ next(): Event</text>
+<text x="1429" y="560" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-style="italic" fill="#475569">SCHEDULED &amp; future, sorted by date ASC</text>
+
+<!-- ConcreteIterator 3: SkillMatchedEventIterator -->
+<text x="1850" y="382" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[ConcreteIterator]</text>
+<rect x="1850" y="390" width="390" height="190" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="2045.0" y="415" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">SkillMatchedEventIterator</text>
+<line x1="1850" y1="429" x2="2240" y2="429" stroke="#7e22ce" stroke-width="2"/>
+<text x="1864" y="451" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- events: List&lt;Event&gt;  |  - volunteer: Volunteer</text>
+<line x1="1850" y1="465" x2="2240" y2="465" stroke="#7e22ce" stroke-width="2"/>
+<text x="1864" y="489" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ hasNext(): boolean</text>
+<text x="1864" y="512" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ next(): Event</text>
+<text x="1864" y="560" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-style="italic" fill="#475569">skips CANCELLED, past &amp; unmet requiredSkill</text>
+
+<!-- ConcreteIterator 4: RegistrationEventIterator -->
+<text x="2285" y="382" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#111827">[ConcreteIterator]</text>
+<rect x="2285" y="390" width="415" height="190" rx="6" ry="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="2.2"/>
+<text x="2492.5" y="415" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">RegistrationEventIterator</text>
+<line x1="2285" y1="429" x2="2700" y2="429" stroke="#7e22ce" stroke-width="2"/>
+<text x="2299" y="451" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- registrations: List&lt;EventRegistration&gt;</text>
+<line x1="2285" y1="465" x2="2700" y2="465" stroke="#7e22ce" stroke-width="2"/>
+<text x="2299" y="489" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ hasNext(): boolean</text>
+<text x="2299" y="512" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ next(): Event</text>
+<text x="2299" y="560" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-style="italic" fill="#475569">walks EventRegistration -&gt; yields Event</text>
+
+<!-- Realization bus from 4 ConcreteIterators up to EventIterator -->
+<path d="M 1190 390 V 325 H 2492.5 V 390" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="8 6"/>
+<path d="M 1610 390 V 325" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="8 6"/>
+<path d="M 2045 390 V 325" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="8 6"/>
+<path d="M 1790 325 V 250" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#iter-impl)"/>
+
+<!-- Track 1 (upper, y=635): EventCatalog <<creates>> EventList / Upcoming / SkillMatched (0 crossings) -->
+<path d="M 705 580 V 635 H 2045" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5"/>
+<path d="M 1190 635 V 580" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<path d="M 1610 635 V 580" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<path d="M 2045 635 V 580" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<text x="955.0" y="627" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" fill="#581c87">«creates»</text>
+
+<!-- Track 2 (lower, y=685): VolunteerEventSchedule <<creates>> RegistrationEventIterator (0 crossings) -->
+<path d="M 225 580 V 685 H 2492.5 V 580" fill="none" stroke="#7e22ce" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#iter-open)"/>
+<text x="1360.0" y="677" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" fill="#581c87">«creates»</text>
 </g>
 </svg>
