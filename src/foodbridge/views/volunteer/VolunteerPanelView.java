@@ -60,7 +60,7 @@ public class VolunteerPanelView implements View {
         grid.add(tile("T", UITheme.WARNING_SOFT, UITheme.WARNING, "Pickup Tasks", "vol-pickups",
                 () -> new PickupTasksView(volunteerId, pickupController)));
         grid.add(tile("E", UITheme.PRIMARY_SOFT, UITheme.PRIMARY_HOVER, "Events", "vol-events",
-                () -> new EventRegistrationView(volunteerId, eventController)));
+                () -> new EventRegistrationView(volunteerId, eventController, volunteerController)));
         grid.add(tile("C", UITheme.SUCCESS_SOFT, UITheme.SUCCESS, "Hours & Certificates", "vol-hours",
                 () -> new HoursCertificateView(volunteerId, volunteerController)));
 

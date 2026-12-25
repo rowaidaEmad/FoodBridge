@@ -36,6 +36,8 @@ import foodbridge.patterns.command.CancelEventCommand;
 import foodbridge.patterns.command.CommandInvoker;
 import foodbridge.patterns.command.MarkAttendanceCommand;
 import foodbridge.patterns.command.UpdateEventCommand;
+import foodbridge.patterns.iterator.EventCatalog;
+import foodbridge.patterns.iterator.EventIterator;
 import foodbridge.views.DatePicker;
 import foodbridge.views.Dialogs;
 import foodbridge.views.ModuleView;
@@ -62,7 +64,9 @@ public class ManageEventsView extends ModuleView {
     private final JTextField location = new JTextField();
     private final JComboBox<EventType> type = new JComboBox<>();
     private final JTextField skill = new JTextField();
+    private final JComboBox<String> eventFilter = new JComboBox<>(new String[] { "All events", "Upcoming only" });
     private final JButton undoBtn;
+    private EventCatalog catalog = new EventCatalog(List.of());
     private List<Event> loaded = List.of();
     private List<EventRegistration> loadedRegistrations = List.of();
 
@@ -113,7 +117,22 @@ public class ManageEventsView extends ModuleView {
             }
         });
 
-        JPanel eventsCard = UITheme.titledCard("Events", scroll(eventTable));
+        UITheme.styleInput(eventFilter);
+        eventFilter.addActionListener(e -> renderEvents());
+        JPanel filterBar = new JPanel(new BorderLayout(8, 0));
+        filterBar.setOpaque(false);
+        JLabel filterLbl = new JLabel("Show");
+        filterLbl.setFont(UITheme.FONT_BODY_BOLD);
+        filterLbl.setForeground(UITheme.TEXT_SECONDARY);
+        filterBar.add(filterLbl, BorderLayout.WEST);
+        filterBar.add(eventFilter, BorderLayout.CENTER);
+
+        JPanel eventsBody = new JPanel(new BorderLayout(0, 8));
+        eventsBody.setOpaque(false);
+        eventsBody.add(filterBar, BorderLayout.NORTH);
+        eventsBody.add(scroll(eventTable), BorderLayout.CENTER);
+
+        JPanel eventsCard = UITheme.titledCard("Events", eventsBody);
         JPanel regsCard = UITheme.titledCard("Registered Volunteers", scroll(regTable));
         regsCard.add(UITheme.actionBar(button("Mark attended", this::markAttended)), BorderLayout.SOUTH);
 
@@ -181,22 +200,31 @@ public class ManageEventsView extends ModuleView {
                 type.addItem(eventType);
             }
             loaded = data.events();
-            events.setRowCount(0);
-            for (Event e : loaded) {
-                events.addRow(new Object[] {
-                        e.getId(),
-                        e.getTitle(),
-                        e.getType() != null ? e.getType().getName() : "",
-                        e.getDate() != null ? e.getDate().format(WHEN) : "",
-                        e.getLocation(),
-                        e.getRequiredSkill(),
-                        e.getStatus()
-                });
-            }
+            catalog = new EventCatalog(loaded);
+            renderEvents();
             registrations.setRowCount(0);
             loadedRegistrations = List.of();
             syncHistoryButtons();
         });
+    }
+
+    /** Populates the Events table using EventCatalog's selected EventIterator. */
+    private void renderEvents() {
+        events.setRowCount(0);
+        boolean upcomingOnly = "Upcoming only".equals(eventFilter.getSelectedItem());
+        EventIterator iterator = upcomingOnly ? catalog.createUpcomingIterator() : catalog.createIterator();
+        while (iterator.hasNext()) {
+            Event e = iterator.next();
+            events.addRow(new Object[] {
+                    e.getId(),
+                    e.getTitle(),
+                    e.getType() != null ? e.getType().getName() : "",
+                    e.getDate() != null ? e.getDate().format(WHEN) : "",
+                    e.getLocation(),
+                    e.getRequiredSkill(),
+                    e.getStatus()
+            });
+        }
     }
 
     private void create() {
