@@ -17,7 +17,7 @@ import foodbridge.patterns.singleton.DatabaseManager;
  */
 public class EventRepository implements Repository<Event> {
     private static final String SELECT_EVENTS =
-            "SELECT e.id, e.title, e.description, e.event_date, e.location, e.required_skill, e.status,"
+            "SELECT e.id, e.title, e.description, e.event_date, e.location, e.required_skill, e.status, e.capacity,"
             + " t.id AS type_id, t.name AS type_name"
             + " FROM events e JOIN event_types t ON t.id = e.event_type_id";
 
@@ -31,8 +31,8 @@ public class EventRepository implements Repository<Event> {
     public void add(Event item) {
         try (Connection c = db.getConnection();
                 PreparedStatement ps = c.prepareStatement(
-                        "INSERT INTO events(title, description, event_date, location, event_type_id, required_skill)"
-                        + " VALUES (?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+                        "INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, capacity)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, item);
             ps.executeUpdate();
             try (ResultSet rs = ps.getGeneratedKeys()) {
@@ -77,10 +77,10 @@ public class EventRepository implements Repository<Event> {
         try (Connection c = db.getConnection();
                 PreparedStatement ps = c.prepareStatement(
                         "UPDATE events SET title = ?, description = ?, event_date = ?, location = ?,"
-                        + " event_type_id = ?, required_skill = ? WHERE id = ? AND status = ?")) {
+                        + " event_type_id = ?, required_skill = ?, capacity = ? WHERE id = ? AND status = ?")) {
             bind(ps, item);
-            ps.setInt(7, item.getId());
-            ps.setString(8, Event.SCHEDULED);
+            ps.setInt(8, item.getId());
+            ps.setString(9, Event.SCHEDULED);
             if (ps.executeUpdate() == 0) {
                 throw new IllegalStateException("Only scheduled events can be updated.");
             }
@@ -136,6 +136,7 @@ public class EventRepository implements Repository<Event> {
         ps.setString(4, item.getLocation());
         ps.setInt(5, item.getType().getId());
         ps.setString(6, item.getRequiredSkill());
+        JdbcSupport.setNullableInt(ps, 7, item.getCapacity());
     }
 
     private Event map(ResultSet rs) throws SQLException {
@@ -147,6 +148,10 @@ public class EventRepository implements Repository<Event> {
         event.setLocation(rs.getString("location"));
         event.setRequiredSkill(rs.getString("required_skill"));
         event.setStatus(rs.getString("status"));
+        int cap = rs.getInt("capacity");
+        if (!rs.wasNull()) {
+            event.setCapacity(cap);
+        }
         event.setType(new EventType(rs.getInt("type_id"), rs.getString("type_name")));
         return event;
     }

@@ -63,6 +63,18 @@ public class EventController {
         return eventService.findRegistrationById(registrationId);
     }
 
+    public EventRegistration getRegistrationByTicket(String ticketCode) {
+        return eventService.findRegistrationByTicketCode(ticketCode);
+    }
+
+    public int countRegistrationsForEvent(int eventId) {
+        return eventService.countRegistrationsForEvent(eventId);
+    }
+
+    public int sendEventReminder(int eventId, String channel) {
+        return eventService.sendEventReminder(eventId, channel);
+    }
+
     public List<EventRegistration> listRegistrationsForEvent(int eventId) {
         return eventService.listRegistrationsForEvent(eventId);
     }

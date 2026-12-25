@@ -20,8 +20,8 @@ import foodbridge.patterns.singleton.DatabaseManager;
  */
 public class EventRegistrationRepository implements Repository<EventRegistration> {
     private static final String SELECT_REGISTRATIONS =
-            "SELECT r.id, r.registered_at, r.attendance_status, r.volunteer_id, u.name AS volunteer_name,"
-            + " e.id AS event_id, e.title, e.event_date, e.location, e.status, t.id AS type_id, t.name AS type_name"
+            "SELECT r.id, r.registered_at, r.attendance_status, r.ticket_code, r.volunteer_id, u.name AS volunteer_name,"
+            + " e.id AS event_id, e.title, e.event_date, e.location, e.status, e.capacity, t.id AS type_id, t.name AS type_name"
             + " FROM event_registrations r"
             + " JOIN events e ON e.id = r.event_id"
             + " JOIN event_types t ON t.id = e.event_type_id"
@@ -35,12 +35,18 @@ public class EventRegistrationRepository implements Repository<EventRegistration
 
     @Override
     public void add(EventRegistration item) {
-        String sql = "INSERT INTO event_registrations(event_id, volunteer_id, attendance_status) VALUES (?, ?, ?)";
+        if (item.getTicketCode() == null) {
+            item.setTicketCode(EventRegistration.generateTicketCode(
+                    item.getEvent().getId(), item.getVolunteer().getId()));
+        }
+        String sql = "INSERT INTO event_registrations(event_id, volunteer_id, attendance_status, ticket_code)"
+                + " VALUES (?, ?, ?, ?)";
         try (Connection c = db.getConnection();
                 PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, item.getEvent().getId());
             ps.setInt(2, item.getVolunteer().getId());
             ps.setString(3, item.getAttendanceStatus());
+            ps.setString(4, item.getTicketCode());
             ps.executeUpdate();
             try (ResultSet rs = ps.getGeneratedKeys()) {
                 if (rs.next()) {
@@ -73,6 +79,33 @@ public class EventRegistrationRepository implements Repository<EventRegistration
 
     public boolean exists(int eventId, int volunteerId) {
         return !query(" WHERE r.event_id = ? AND r.volunteer_id = ?", eventId, volunteerId).isEmpty();
+    }
+
+    public int countByEvent(int eventId) {
+        try (Connection c = db.getConnection();
+                PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM event_registrations WHERE event_id = ?")) {
+            ps.setInt(1, eventId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Could not count event registrations: " + e.getMessage(), e);
+        }
+    }
+
+    public EventRegistration findByTicketCode(String ticketCode) {
+        if (ticketCode == null || ticketCode.isBlank()) {
+            return null;
+        }
+        try (Connection c = db.getConnection();
+                PreparedStatement ps = c.prepareStatement(SELECT_REGISTRATIONS + " WHERE UPPER(r.ticket_code) = UPPER(?)")) {
+            ps.setString(1, ticketCode.trim());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Could not find registration by ticket: " + e.getMessage(), e);
+        }
     }
 
     @Override
@@ -153,6 +186,10 @@ public class EventRegistrationRepository implements Repository<EventRegistration
         event.setDate(JdbcSupport.getDateTime(rs, "event_date"));
         event.setLocation(rs.getString("location"));
         event.setStatus(rs.getString("status"));
+        int cap = rs.getInt("capacity");
+        if (!rs.wasNull()) {
+            event.setCapacity(cap);
+        }
         event.setType(new EventType(rs.getInt("type_id"), rs.getString("type_name")));
 
         Volunteer volunteer = new Volunteer();
@@ -163,6 +200,7 @@ public class EventRegistrationRepository implements Repository<EventRegistration
         registration.setId(rs.getInt("id"));
         registration.setRegisteredAt(JdbcSupport.getDateTime(rs, "registered_at"));
         registration.updateAttendance(rs.getString("attendance_status"));
+        registration.setTicketCode(rs.getString("ticket_code"));
         return registration;
     }
 }

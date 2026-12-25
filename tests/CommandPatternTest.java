@@ -32,6 +32,7 @@ import foodbridge.patterns.command.GrantPermissionCommand;
 import foodbridge.patterns.command.MacroCommand;
 import foodbridge.patterns.command.MarkAttendanceCommand;
 import foodbridge.patterns.command.RevokePermissionCommand;
+import foodbridge.patterns.command.SendEventReminderCommand;
 import foodbridge.patterns.command.ToggleUserActiveCommand;
 import foodbridge.patterns.command.UnassignVolunteerCommand;
 import foodbridge.patterns.command.UpdateEventCommand;
@@ -200,13 +201,20 @@ public class CommandPatternTest {
         check(volunteers.findHours(vol.getId()).size() == entriesBefore,
                 "Undo MarkAttendanceCommand should remove volunteer_hours entry");
 
-        // 4. AnnounceEventCommand: audited but NOT undoable
+        // 4. AnnounceEventCommand & SendEventReminderCommand: audited but NOT undoable
         int depthBeforeAnnounce = invoker.undoDepth();
         int auditBeforeAnnounce = auditRepo.findRecent(100).size();
         invoker.execute(new AnnounceEventCommand(events, eventId, "Renamed Drive", "Bring reusable bags"));
         check(invoker.undoDepth() == depthBeforeAnnounce, "Non-undoable AnnounceEventCommand must not enter undoStack");
         check(auditRepo.findRecent(100).size() == auditBeforeAnnounce + 1,
                 "AnnounceEventCommand must still be recorded in audit_logs");
+
+        SendEventReminderCommand reminderCmd = new SendEventReminderCommand(events, eventId, "Renamed Drive", "IN_APP");
+        invoker.execute(reminderCmd);
+        check(reminderCmd.getDeliveredCount() == 1, "SendEventReminderCommand should deliver to registered volunteer");
+        check(invoker.undoDepth() == depthBeforeAnnounce, "Non-undoable SendEventReminderCommand must not enter undoStack");
+        check(auditRepo.findRecent(100).size() == auditBeforeAnnounce + 2,
+                "SendEventReminderCommand must still be recorded in audit_logs");
 
         // 5. ToggleUserActiveCommand: execute -> undo
         invoker.execute(new ToggleUserActiveCommand(userController, donor.getId(), false));

@@ -19,4 +19,11 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS subject VARCHAR(200);
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(20) NOT NULL DEFAULT 'SENT';
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS external_reference VARCHAR(150);
 
+-- Event ticketing & capacity columns
+ALTER TABLE events ADD COLUMN IF NOT EXISTS capacity INT CHECK (capacity IS NULL OR capacity > 0);
+ALTER TABLE event_registrations ADD COLUMN IF NOT EXISTS ticket_code VARCHAR(40) UNIQUE;
+UPDATE event_registrations
+SET ticket_code = 'TKT-E' || event_id || '-V' || volunteer_id || '-' || LPAD(id::text, 4, '0')
+WHERE ticket_code IS NULL;
+
 COMMIT;

@@ -95,6 +95,24 @@ public class EventServiceProxy implements EventOperations {
     }
 
     @Override
+    public EventRegistration findRegistrationByTicketCode(String ticketCode) {
+        guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS, AdminPermission.MANAGE_VOLUNTEERS);
+        return realService.findRegistrationByTicketCode(ticketCode);
+    }
+
+    @Override
+    public int countRegistrationsForEvent(int eventId) {
+        guard.requireActiveUser();
+        return realService.countRegistrationsForEvent(eventId);
+    }
+
+    @Override
+    public int sendEventReminder(int eventId, String channel) {
+        guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS);
+        return realService.sendEventReminder(eventId, channel);
+    }
+
+    @Override
     public List<EventRegistration> listRegistrationsForEvent(int eventId) {
         guard.requireAdminPermission(AdminPermission.MANAGE_EVENTS, AdminPermission.MANAGE_VOLUNTEERS);
         return realService.listRegistrationsForEvent(eventId);

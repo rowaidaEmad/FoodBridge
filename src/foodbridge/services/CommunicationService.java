@@ -125,17 +125,19 @@ public class CommunicationService {
         }
         boolean standard = (subject == null || subject.isBlank()) && (body == null || body.isBlank());
         String finalSubject = standard ? "Reminder: " + event.getTitle() : subject;
-        String finalBody = standard ? reminderText(event) : body;
-        requireBody(finalBody);
+        if (!standard) {
+            requireBody(body);
+        }
         int sent = 0;
         for (EventRegistration registration : registrations) {
             int volunteerId = registration.getVolunteer().getId();
+            String messageBody = standard ? reminderText(event, registration.getTicketCode()) : body;
             try {
                 User volunteer = userRepository.findById(volunteerId);
                 if (volunteer == null || !volunteer.isActive()) {
                     continue;
                 }
-                sent += safeDeliver(target, volunteer, finalSubject, finalBody);
+                sent += safeDeliver(target, volunteer, finalSubject, messageBody);
             } catch (RuntimeException e) {
                 System.out.println("[COMMUNICATION] Could not reach volunteer " + volunteerId + ": " + e.getMessage());
             }
@@ -212,13 +214,16 @@ public class CommunicationService {
         }
     }
 
-    private static String reminderText(Event event) {
+    private static String reminderText(Event event, String ticketCode) {
         StringBuilder text = new StringBuilder("You are registered for \"").append(event.getTitle()).append("\"");
         if (event.getDate() != null) {
             text.append(" on ").append(event.getDate().format(WHEN));
         }
         if (event.getLocation() != null && !event.getLocation().isBlank()) {
             text.append(" at ").append(event.getLocation());
+        }
+        if (ticketCode != null && !ticketCode.isBlank()) {
+            text.append(" (Ticket: ").append(ticketCode).append(")");
         }
         return text.append(". See you there!").toString();
     }

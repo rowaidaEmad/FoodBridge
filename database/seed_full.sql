@@ -339,38 +339,38 @@ BEGIN
   -- 5. Events & Volunteer Registrations
   -- ---------------------------------------------------------------------------
   IF NOT EXISTS (SELECT 1 FROM events WHERE title = 'Nasr City Food Drive') THEN
-    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status)
+    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status, capacity)
     VALUES (
       'Nasr City Food Drive',
       'Pack and distribute monthly food boxes to local households',
-      NOW() + INTERVAL '5 days', 'Nasr City Community Center', v_et_dist, 'Logistics', 'SCHEDULED'
+      NOW() + INTERVAL '5 days', 'Nasr City Community Center', v_et_dist, 'Logistics', 'SCHEDULED', 25
     ) RETURNING id INTO v_ev1;
 
-    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status)
+    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status, capacity)
     VALUES (
       'Community First Aid Workshop',
       'Hands-on food safety and first aid training for volunteers',
-      NOW() + INTERVAL '10 days', 'FoodBridge Main Office', v_et_workshop, 'First aid', 'SCHEDULED'
+      NOW() + INTERVAL '10 days', 'FoodBridge Main Office', v_et_workshop, 'First aid', 'SCHEDULED', 15
     ) RETURNING id INTO v_ev2;
 
-    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status)
+    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status, capacity)
     VALUES (
       'Annual Charity Gala',
       'Fundraiser supporting winter food security programs',
-      NOW() + INTERVAL '20 days', 'Cairo Nile Hall', v_et_fund, NULL, 'SCHEDULED'
+      NOW() + INTERVAL '20 days', 'Cairo Nile Hall', v_et_fund, NULL, 'SCHEDULED', NULL
     ) RETURNING id INTO v_ev3;
 
-    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status)
+    INSERT INTO events(title, description, event_date, location, event_type_id, required_skill, status, capacity)
     VALUES (
       'Winter Outreach (Cancelled)',
       'Postponed due to venue maintenance',
-      NOW() + INTERVAL '12 days', 'Dokki Youth Club', v_et_dist, NULL, 'CANCELLED'
+      NOW() + INTERVAL '12 days', 'Dokki Youth Club', v_et_dist, NULL, 'CANCELLED', 30
     );
 
-    INSERT INTO event_registrations(event_id, volunteer_id, attendance_status) VALUES
-      (v_ev1, v_vol1, 'REGISTERED'),
-      (v_ev1, v_vol2, 'REGISTERED'),
-      (v_ev2, v_vol1, 'ATTENDED')
+    INSERT INTO event_registrations(event_id, volunteer_id, attendance_status, ticket_code) VALUES
+      (v_ev1, v_vol1, 'REGISTERED', 'TKT-E' || v_ev1 || '-V' || v_vol1 || '-0001'),
+      (v_ev1, v_vol2, 'REGISTERED', 'TKT-E' || v_ev1 || '-V' || v_vol2 || '-0002'),
+      (v_ev2, v_vol1, 'ATTENDED',   'TKT-E' || v_ev2 || '-V' || v_vol1 || '-0003')
     ON CONFLICT (event_id, volunteer_id) DO NOTHING;
   END IF;
 

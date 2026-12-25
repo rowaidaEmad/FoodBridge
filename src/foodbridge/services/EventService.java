@@ -139,7 +139,13 @@ public class EventService implements EventOperations {
         if (registrationRepository.exists(eventId, volunteerId)) {
             throw new IllegalStateException(volunteer.getName() + " is already registered for " + event.getTitle() + ".");
         }
-        registrationRepository.add(new EventRegistration(event, volunteer));
+        if (event.getCapacity() != null && registrationRepository.countByEvent(eventId) >= event.getCapacity()) {
+            throw new IllegalStateException(
+                    event.getTitle() + " is full (all " + event.getCapacity() + " tickets have been claimed).");
+        }
+        EventRegistration registration = new EventRegistration(event, volunteer);
+        registration.setTicketCode(EventRegistration.generateTicketCode(eventId, volunteerId));
+        registrationRepository.add(registration);
         subscribe(eventId, observerFor(volunteerId));
     }
 
@@ -150,6 +156,33 @@ public class EventService implements EventOperations {
             throw new IllegalArgumentException("No registration with id " + registrationId);
         }
         return registration;
+    }
+
+    @Override
+    public EventRegistration findRegistrationByTicketCode(String ticketCode) {
+        if (ticketCode == null || ticketCode.isBlank()) {
+            throw new IllegalArgumentException("Enter a ticket code.");
+        }
+        EventRegistration registration = registrationRepository.findByTicketCode(ticketCode.trim());
+        if (registration == null) {
+            throw new IllegalArgumentException("No event ticket found with code: " + ticketCode.trim());
+        }
+        return registration;
+    }
+
+    @Override
+    public int countRegistrationsForEvent(int eventId) {
+        return registrationRepository.countByEvent(eventId);
+    }
+
+    @Override
+    public int sendEventReminder(int eventId, String channel) {
+        Event event = requireEvent(eventId);
+        if (event.isCancelled()) {
+            throw new IllegalStateException("Cannot send reminders for a cancelled event.");
+        }
+        String targetChannel = (channel == null || channel.isBlank()) ? "IN_APP" : channel.trim();
+        return new CommunicationService().sendEventReminder(eventId, targetChannel);
     }
 
     @Override

@@ -119,13 +119,24 @@ public class EventServiceProxyTest {
         check("Spring Drive Updated".equals(protectedEvents.getEvent(eventId).getTitle()),
                 "Admin with MANAGE_EVENTS can update event");
 
-        // 5. Volunteer rules: self registration allowed, registering another volunteer or admin ops denied
+        // 5. Volunteer rules: self registration allowed (issues ticket), registering another volunteer or admin ops denied
         auth.logout();
         auth.login("pvol1@test.local", "secret123");
         check(protectedEvents.listEvents().size() == 1, "Volunteer can list events");
         protectedEvents.registerVolunteer(eventId, vol1.getId());
-        check(protectedEvents.listVolunteerRegistrations(vol1.getId()).size() == 1,
-                "Volunteer can view own registrations");
+        List<EventRegistration> vol1Regs = protectedEvents.listVolunteerRegistrations(vol1.getId());
+        check(vol1Regs.size() == 1, "Volunteer can view own registrations");
+        String ticketCode = vol1Regs.get(0).getTicketCode();
+        check(ticketCode != null && ticketCode.startsWith("TKT-E" + eventId + "-V" + vol1.getId() + "-"),
+                "Registration should auto-generate a unique ticket code");
+        check(vol1Regs.get(0).formatTicket().contains(ticketCode),
+                "Formatted event ticket pass should include the ticket code");
+        check(protectedEvents.countRegistrationsForEvent(eventId) == 1,
+                "Volunteer can check seat count for an event");
+        denies(() -> protectedEvents.getRegistrationByTicket(ticketCode),
+                "Volunteer cannot look up registrations by ticket code via admin lookup");
+        denies(() -> protectedEvents.sendEventReminder(eventId, "IN_APP"),
+                "Volunteer cannot send event reminders");
         denies(() -> protectedEvents.registerVolunteer(eventId, vol2.getId()),
                 "Volunteer cannot register another volunteer");
         denies(() -> protectedEvents.listVolunteerRegistrations(vol2.getId()),
@@ -139,12 +150,31 @@ public class EventServiceProxyTest {
         denies(() -> protectedEvents.cancelEvent(eventId),
                 "Volunteer cannot cancel events");
 
-        // 6. Admin with MANAGE_EVENTS can view registrations, mark attendance, announce, cancel
+        // 6. Admin with MANAGE_EVENTS can view registrations, look up by ticket, enforce capacity, send reminder, mark attendance, announce, cancel
         auth.logout();
         auth.login("padmin@test.local", "secret123");
         List<EventRegistration> regs = protectedEvents.listRegistrationsForEvent(eventId);
         check(regs.size() == 1, "Admin with MANAGE_EVENTS sees event registrations");
-        protectedEvents.markAttendance(regs.get(0).getId(), EventRegistration.ATTENDED, 3.0);
+        EventRegistration foundByTicket = protectedEvents.getRegistrationByTicket(ticketCode.toLowerCase());
+        check(foundByTicket.getId() == regs.get(0).getId(),
+                "Admin with MANAGE_EVENTS can look up registration by ticket code (case-insensitive)");
+
+        // Capacity enforcement: cap event at 1 seat -> registering vol2 must fail
+        Event capped = protectedEvents.getEvent(eventId);
+        capped.setCapacity(1);
+        protectedEvents.updateEvent(eventId, capped);
+        check(Integer.valueOf(1).equals(protectedEvents.getEvent(eventId).getCapacity()),
+                "Updated event capacity should persist");
+        try {
+            protectedEvents.registerVolunteer(eventId, vol2.getId());
+            throw new AssertionError("Registering beyond event capacity should have failed");
+        } catch (IllegalStateException expected) {
+            assertions++;
+        }
+
+        check(protectedEvents.sendEventReminder(eventId, "IN_APP") == 1,
+                "Admin with MANAGE_EVENTS can send event reminder to registered volunteers");
+        protectedEvents.markAttendance(foundByTicket.getId(), EventRegistration.ATTENDED, 3.0);
         protectedEvents.announceChange(eventId, "Bring water");
 
         // 7. Revoke MANAGE_EVENTS live -> immediately blocked again!

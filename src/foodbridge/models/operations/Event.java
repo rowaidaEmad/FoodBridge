@@ -20,6 +20,7 @@ public class Event {
     private EventType type;
     private String requiredSkill;
     private String status = SCHEDULED;
+    private Integer capacity;
 
     public Event() {
     }
@@ -105,6 +106,17 @@ public class Event {
 
     public boolean isCancelled() {
         return CANCELLED.equals(status);
+    }
+
+    public Integer getCapacity() {
+        return capacity;
+    }
+
+    public void setCapacity(Integer capacity) {
+        if (capacity != null && capacity <= 0) {
+            throw new IllegalArgumentException("Event capacity must be a positive number.");
+        }
+        this.capacity = capacity;
     }
 
     @Override

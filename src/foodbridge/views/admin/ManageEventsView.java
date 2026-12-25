@@ -11,7 +11,9 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
@@ -19,6 +21,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
@@ -35,6 +38,7 @@ import foodbridge.patterns.command.AnnounceEventCommand;
 import foodbridge.patterns.command.CancelEventCommand;
 import foodbridge.patterns.command.CommandInvoker;
 import foodbridge.patterns.command.MarkAttendanceCommand;
+import foodbridge.patterns.command.SendEventReminderCommand;
 import foodbridge.patterns.command.UpdateEventCommand;
 import foodbridge.patterns.iterator.EventCatalog;
 import foodbridge.patterns.iterator.EventIterator;
@@ -53,9 +57,10 @@ public class ManageEventsView extends ModuleView {
 
     private final EventController eventController;
     private final CommandInvoker invoker;
-    private final DefaultTableModel events = tableModel("ID", "Title", "Type", "Date", "Location", "Required skill", "Status");
+    private final DefaultTableModel events = tableModel(
+            "ID", "Title", "Type", "Date", "Location", "Required skill", "Seats", "Status");
     private final JTable eventTable = table(events);
-    private final DefaultTableModel registrations = tableModel("Volunteer", "Registered at", "Attendance");
+    private final DefaultTableModel registrations = tableModel("Ticket", "Volunteer", "Registered at", "Attendance");
     private final JTable regTable = table(registrations);
     private final JTextField title = new JTextField();
     private final JTextField description = new JTextField();
@@ -64,16 +69,18 @@ public class ManageEventsView extends ModuleView {
     private final JTextField location = new JTextField();
     private final JComboBox<EventType> type = new JComboBox<>();
     private final JTextField skill = new JTextField();
+    private final JTextField capacityField = new JTextField();
     private final JComboBox<String> eventFilter = new JComboBox<>(new String[] { "All events", "Upcoming only" });
     private final JButton undoBtn;
     private EventCatalog catalog = new EventCatalog(List.of());
+    private Map<Integer, Integer> regCounts = Map.of();
     private List<Event> loaded = List.of();
     private List<EventRegistration> loadedRegistrations = List.of();
 
-    private record Data(List<Event> events, List<EventType> types) { }
+    private record Data(List<Event> events, List<EventType> types, Map<Integer, Integer> counts) { }
 
     public ManageEventsView(EventController eventController, CommandInvoker invoker) {
-        super("FoodBridge - Manage events", 1160, 740);
+        super("FoodBridge - Manage events", 1220, 760);
         this.eventController = eventController;
         this.invoker = invoker;
         date.setMinDate(LocalDate.now());
@@ -96,7 +103,8 @@ public class ManageEventsView extends ModuleView {
         addPair(formGrid, 1, 2, "Time", time);
         addPair(formGrid, 2, 0, "Location", location);
         addPair(formGrid, 2, 2, "Required skill (optional)", skill);
-        addWide(formGrid, 3, "Description", description);
+        addPair(formGrid, 3, 0, "Description", description);
+        addPair(formGrid, 3, 2, "Capacity (optional)", capacityField);
 
         JPanel formCard = UITheme.titledCard("Event Details", formGrid);
 
@@ -106,7 +114,8 @@ public class ManageEventsView extends ModuleView {
                 ghostButton("Refresh", this::refresh),
                 undoBtn,
                 button("Load selected", this::loadSelected),
-                button("Announce to volunteers", this::announce),
+                button("Send reminder", this::sendReminder),
+                button("Announce", this::announce),
                 button("Update selected", this::update),
                 dangerButton("Cancel selected", this::cancel),
                 primaryButton("Create event", this::create));
@@ -133,11 +142,13 @@ public class ManageEventsView extends ModuleView {
         eventsBody.add(scroll(eventTable), BorderLayout.CENTER);
 
         JPanel eventsCard = UITheme.titledCard("Events", eventsBody);
-        JPanel regsCard = UITheme.titledCard("Registered Volunteers", scroll(regTable));
-        regsCard.add(UITheme.actionBar(button("Mark attended", this::markAttended)), BorderLayout.SOUTH);
+        JPanel regsCard = UITheme.titledCard("Registered Volunteers & Tickets", scroll(regTable));
+        regsCard.add(UITheme.actionBar(
+                button("Check in by ticket", this::checkInByTicket),
+                button("Mark attended", this::markAttended)), BorderLayout.SOUTH);
 
         JSplitPane lists = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, eventsCard, regsCard);
-        lists.setResizeWeight(0.66);
+        lists.setResizeWeight(0.62);
         lists.setBorder(null);
         lists.setOpaque(false);
 
@@ -169,37 +180,23 @@ public class ManageEventsView extends ModuleView {
         panel.add(input, ic);
     }
 
-    private static void addWide(JPanel panel, int row, String label, JComponent input) {
-        UITheme.styleInput(input);
-        JLabel lbl = new JLabel(label);
-        lbl.setFont(UITheme.FONT_BODY_BOLD);
-        lbl.setForeground(UITheme.TEXT_SECONDARY);
-
-        GridBagConstraints lc = new GridBagConstraints();
-        lc.gridx = 0;
-        lc.gridy = row;
-        lc.anchor = GridBagConstraints.WEST;
-        lc.insets = new Insets(5, 0, 5, 10);
-        panel.add(lbl, lc);
-
-        GridBagConstraints ic = new GridBagConstraints();
-        ic.gridx = 1;
-        ic.gridy = row;
-        ic.gridwidth = 3;
-        ic.weightx = 1.0;
-        ic.fill = GridBagConstraints.HORIZONTAL;
-        ic.insets = new Insets(5, 0, 5, 0);
-        panel.add(input, ic);
-    }
-
     @Override
     protected void refresh() {
-        task(() -> new Data(eventController.listEvents(), eventController.listEventTypes()), data -> {
+        task(() -> {
+            List<Event> evs = eventController.listEvents();
+            List<EventType> types = eventController.listEventTypes();
+            Map<Integer, Integer> counts = new HashMap<>();
+            for (Event ev : evs) {
+                counts.put(ev.getId(), eventController.countRegistrationsForEvent(ev.getId()));
+            }
+            return new Data(evs, types, counts);
+        }, data -> {
             type.removeAllItems();
             for (EventType eventType : data.types()) {
                 type.addItem(eventType);
             }
             loaded = data.events();
+            regCounts = data.counts();
             catalog = new EventCatalog(loaded);
             renderEvents();
             registrations.setRowCount(0);
@@ -215,6 +212,8 @@ public class ManageEventsView extends ModuleView {
         EventIterator iterator = upcomingOnly ? catalog.createUpcomingIterator() : catalog.createIterator();
         while (iterator.hasNext()) {
             Event e = iterator.next();
+            int claimed = regCounts.getOrDefault(e.getId(), 0);
+            String seats = e.getCapacity() == null ? claimed + " / Unlimited" : claimed + " / " + e.getCapacity();
             events.addRow(new Object[] {
                     e.getId(),
                     e.getTitle(),
@@ -222,6 +221,7 @@ public class ManageEventsView extends ModuleView {
                     e.getDate() != null ? e.getDate().format(WHEN) : "",
                     e.getLocation(),
                     e.getRequiredSkill(),
+                    seats,
                     e.getStatus()
             });
         }
@@ -244,6 +244,7 @@ public class ManageEventsView extends ModuleView {
         time.setValue(Date.from(e.getDate().atZone(ZoneId.systemDefault()).toInstant()));
         location.setText(e.getLocation() == null ? "" : e.getLocation());
         skill.setText(e.getRequiredSkill() == null ? "" : e.getRequiredSkill());
+        capacityField.setText(e.getCapacity() == null ? "" : String.valueOf(e.getCapacity()));
         for (int i = 0; i < type.getItemCount(); i++) {
             if (type.getItemAt(i).getId() == e.getType().getId()) {
                 type.setSelectedIndex(i);
@@ -282,6 +283,32 @@ public class ManageEventsView extends ModuleView {
         });
     }
 
+    private void sendReminder() {
+        Event current = selected();
+        if (current.isCancelled()) {
+            throw new IllegalArgumentException("Cannot send reminders for a cancelled event.");
+        }
+        JComboBox<String> channelBox = new JComboBox<>(new String[] { "IN_APP", "EMAIL", "SMS" });
+        UITheme.styleInput(channelBox);
+        int choice = JOptionPane.showConfirmDialog(frame, channelBox,
+                "Send reminder for \"" + current.getTitle() + "\" via:", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+        String channel = (String) channelBox.getSelectedItem();
+        SendEventReminderCommand cmd = new SendEventReminderCommand(eventController, current, channel);
+        task(() -> {
+            invoker.execute(cmd);
+            return cmd.getDeliveredCount();
+        }, count -> {
+            syncHistoryButtons();
+            message(count == 0
+                    ? "No active registered attendees found for this event."
+                    : "Sent " + channel + " reminder (with ticket codes) to " + count + " attendee(s).");
+        });
+    }
+
     private void announce() {
         Event current = selected();
         String text = Dialogs.prompt(frame, "Announce Update",
@@ -295,6 +322,36 @@ public class ManageEventsView extends ModuleView {
         }, ok -> {
             syncHistoryButtons();
             message("Announcement sent to registered volunteers.");
+        });
+    }
+
+    private void checkInByTicket() {
+        String code = Dialogs.prompt(frame, "Check In by Ticket",
+                "Enter attendee ticket code (e.g., TKT-E1-V5-0001):", "");
+        if (code == null) {
+            return;
+        }
+        task(() -> eventController.getRegistrationByTicket(code), reg -> {
+            String hoursText = Dialogs.prompt(frame, "Confirm Ticket Check-In",
+                    "Ticket: " + reg.getTicketCode()
+                            + "\nEvent: " + reg.getEvent().getTitle()
+                            + "\nAttendee: " + reg.getVolunteer().getName()
+                            + "\n\nHours attended:",
+                    "2.0");
+            if (hoursText == null) {
+                return;
+            }
+            double hours = SwingSupport.parseHours(hoursText);
+            task(() -> {
+                invoker.execute(new MarkAttendanceCommand(eventController, reg.getId(),
+                        EventRegistration.ATTENDED, hours));
+                return true;
+            }, ok -> {
+                message("Checked in " + reg.getVolunteer().getName() + " (" + reg.getTicketCode()
+                        + ") and credited " + hours + "h.");
+                showRegistrations();
+                syncHistoryButtons();
+            });
         });
     }
 
@@ -345,8 +402,12 @@ public class ManageEventsView extends ModuleView {
         task(() -> eventController.listRegistrationsForEvent(id), list -> {
             loadedRegistrations = list;
             for (EventRegistration r : list) {
-                registrations.addRow(new Object[] { r.getVolunteer().getName(), r.getRegisteredAt().format(WHEN),
-                        r.getAttendanceStatus() });
+                registrations.addRow(new Object[] {
+                        r.getTicketCode() != null ? r.getTicketCode() : "-",
+                        r.getVolunteer().getName(),
+                        r.getRegisteredAt().format(WHEN),
+                        r.getAttendanceStatus()
+                });
             }
             syncHistoryButtons();
         });
@@ -374,8 +435,24 @@ public class ManageEventsView extends ModuleView {
         event.reschedule(LocalDateTime.of(date.getDate(), at));
         event.setLocation(location.getText());
         event.setRequiredSkill(skill.getText());
+        event.setCapacity(parseCapacity(capacityField.getText()));
         event.setType((EventType) type.getSelectedItem());
         return event;
+    }
+
+    private static Integer parseCapacity(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(text.trim());
+            if (value <= 0) {
+                throw new IllegalArgumentException("Capacity must be a positive whole number.");
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Capacity must be a positive whole number (or leave blank for unlimited).");
+        }
     }
 
     private void clearForm() {
@@ -384,5 +461,6 @@ public class ManageEventsView extends ModuleView {
         date.setDate(null);
         location.setText("");
         skill.setText("");
+        capacityField.setText("");
     }
 }

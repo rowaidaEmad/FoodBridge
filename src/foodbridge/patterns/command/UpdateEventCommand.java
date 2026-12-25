@@ -57,6 +57,7 @@ public class UpdateEventCommand implements Command {
         clone.setType(source.getType());
         clone.setRequiredSkill(source.getRequiredSkill());
         clone.setStatus(source.getStatus());
+        clone.setCapacity(source.getCapacity());
         return clone;
     }
 }

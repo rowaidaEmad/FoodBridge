@@ -30,6 +30,12 @@ public interface EventOperations {
 
     EventRegistration findRegistrationById(int registrationId);
 
+    EventRegistration findRegistrationByTicketCode(String ticketCode);
+
+    int countRegistrationsForEvent(int eventId);
+
+    int sendEventReminder(int eventId, String channel);
+
     List<EventRegistration> listRegistrationsForEvent(int eventId);
 
     List<EventRegistration> listVolunteerRegistrations(int volunteerId);
