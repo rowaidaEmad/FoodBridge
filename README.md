@@ -5,9 +5,10 @@ Donors give food or money, volunteers pick it up and deliver it, beneficiaries r
 and an admin manages users, lookup tables, events and impact reports.
 
 > **Status: implemented.** Auth, donations and payments, receipts, beneficiaries, volunteers,
-> pickup tasks, events, certificates, notifications, admin permissions, reports, lookup tables,
-> Protection Proxy access control, Command Pattern (Undo + Audit Log), and the redesigned Swing desktop UI
-> all work end-to-end against PostgreSQL.
+> pickup tasks (State), events & schedules (Observer + Iterator), certificates, multi-channel
+> notifications (Adapter), admin permissions, reports (Template Method), lookup tables,
+> Protection Proxy + opt-in gRPC Remote Proxy, Command Pattern (Undo + `MacroCommand` + Audit Log),
+> Donation Workflow Facade, and the redesigned Swing desktop UI all work end-to-end against PostgreSQL.
 
 ## Database (PostgreSQL)
 
@@ -90,8 +91,8 @@ and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `Pick
 | Package | Contents |
 |---|---|
 | `models.users` | `User` (abstract), `Volunteer`, `Donor`, `Beneficiary`, `Admin` |
-| `models.donations` | `Donation` (abstract), `MoneyDonation`, `FoodDonation`, `FoodItem`, `Receipt`, `DonationProcessingResult`, `DonationDetails` |
-| `models.operations` | `Event`, `EventRegistration`, `Notification`, `PickupTask`, `Distribution`, `DonationRequest`, `ImpactReport`, `VolunteerHours`, `AuditLogEntry`, `Certificate` (abstract), `ParticipationCertificate`, `AchievementCertificate` |
+| `models.donations` | `Donation` (abstract), `MoneyDonation`, `FoodDonation`, `FoodItem`, `MoneyTotals`, `Receipt`, `DonationProcessingResult`, `DonationDetails` |
+| `models.operations` | `Event`, `EventRegistration`, `Notification`, `PickupTask`, `Distribution`, `DonationRequest`, `ImpactReport`, `GeneratedReport`, `VolunteerHours`, `AuditLogEntry`, `Certificate` (abstract), `ParticipationCertificate`, `AchievementCertificate` |
 | `models.lookups` | CRUD lookup tables: `Area`, `DonationStatus`, `EventType`, `FoodCategory`, `Unit` |
 | `models.enums` | `PickupTaskStatus`, `AdminPermission` |
 | `patterns.singleton` | `DatabaseManager` |
@@ -99,13 +100,17 @@ and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `Pick
 | `patterns.strategy` | `DonationProcessingStrategy`, `CashStrategy`, `CheckStrategy`, `OnlineStrategy`; `VolunteerMatchingStrategy`, `SkillMatchStrategy`, `AvailabilityMatchStrategy`, `PreferenceMatchStrategy`, `MatchCriteria` |
 | `patterns.observer` | `Subject`, `EventObserver`, `EventPublisher`, `NotificationLogger`, `VolunteerObserver` |
 | `patterns.decorator` | `ReceiptComponent`, `BasicReceipt`, `ReceiptDecorator`, `ThankYouDecorator`, `TaxInfoDecorator`, `ReceiptOptions`; `CertificateComponent`, `BasicCertificate`, `CertificateDecorator`, `HoursBreakdownDecorator`, `SignatureDecorator` |
-| `patterns.proxy` | `EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard` |
+| `patterns.proxy` | `EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard` + `patterns.proxy.remote` (`RemoteAdminServiceProxy`, `AdminGrpcServiceImpl`, `AdminGrpcServer`, `AdminOperationsFactory`) |
 | `patterns.facade` | `DonationWorkflowFacade`, `DonationWorkflowResult` |
-| `patterns.command` | `Command`, `CommandInvoker`, `UpdateEventCommand`, `CancelEventCommand`, `MarkAttendanceCommand`, `AnnounceEventCommand`, `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`, `AssignVolunteerCommand`, `UnassignVolunteerCommand` |
-| `services` | `EventService` (Observer client + Proxy RealSubject), `AdminService` (Proxy RealSubject), `ReceiptService` (Decorator client), `DonationService` (Strategy context + Factory client), `VolunteerMatchingService` (Strategy context), `CertificateService` (Factory + Decorator client), `VolunteerService`, `PickupTaskService` |
+| `patterns.adapter` | `NotificationChannel`, `NotificationMessage`, `DeliveryReceipt`, `InAppNotificationAdapter`, `EmailNotificationAdapter` (`SmtpEmailGateway`), `SmsNotificationAdapter` (`SmsProviderClient`), `SocialMediaAdapter` (`SocialMediaSdk`) |
+| `patterns.template` | `AbstractReportGenerator`, `BeneficiaryImpactReportGenerator`, `DistributionActivityReportGenerator`, `FoodDemandReportGenerator`, `RequestStatusReportGenerator`, `NotificationDeliveryReportGenerator` |
+| `patterns.state` | `PickupTaskState`, `PendingState`, `AssignedState`, `PickedUpState`, `DeliveredState`, `CancelledState` |
+| `patterns.iterator` | `EventAggregate`, `EventCatalog`, `VolunteerEventSchedule`, `EventIterator`, `EventListIterator`, `UpcomingEventIterator`, `SkillMatchedEventIterator`, `RegistrationEventIterator` |
+| `patterns.command` | `Command`, `CommandInvoker`, `MacroCommand`, `UpdateEventCommand`, `CancelEventCommand`, `MarkAttendanceCommand`, `AnnounceEventCommand`, `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`, `AssignVolunteerCommand`, `UnassignVolunteerCommand`, `DecideRequestCommand` |
+| `services` | `EventService` (Observer client + Proxy RealSubject), `AdminService` (Proxy RealSubject), `CommunicationService` (Adapter client), `ReceiptService` (Decorator client), `DonationService` (Strategy context + Factory client), `VolunteerMatchingService` (Strategy context), `CertificateService` (Factory + Decorator client), `VolunteerService`, `PickupTaskService` (State client) |
 | `repositories` | `Repository<T>` + one repository per model and lookup table, `VolunteerRepository`, `CertificateRepository`, `AuditLogRepository`, `JdbcSupport` (shared JDBC helpers) |
 | `controllers` | `Auth`, `Admin`, `User`, `Volunteer`, `Donation`, `Pickup`, `Beneficiary`, `Event`, `Notification`, `Report`, `Lookup` |
-| `views.*` | `View`, `UITheme`, `Dialogs`, `WindowManager`, `ModuleView`, `HomeView`, `BackBar`, `DatePicker`, `SwingSupport` + screens in `auth`, `donor`, `volunteer`, `beneficiary`, `admin` (including `AuditLogView`), `lookups` |
+| `views.*` | `View`, `UITheme`, `Dialogs`, `WindowManager`, `ModuleView`, `HomeView`, `BackBar`, `DatePicker`, `SwingSupport` + screens in `auth`, `donor`, `volunteer`, `beneficiary`, `admin` (including `AuditLogView`, `BroadcastView`, `ManageDonationsView`, `PickupOversightPanel`), `lookups` |
 
 ## Implemented Design Patterns → where they live
 
@@ -116,10 +121,14 @@ and `options` parameters in the diagram. `PickupTaskStatus` is an enum for `Pick
 | Observer | `patterns/observer` + `services/EventService` |
 | Decorator | `patterns/decorator` + `services/ReceiptService`, `services/CertificateService` |
 | Factory | `patterns/factory` + `services/DonationService`, `services/CertificateService` |
-| Facade | `patterns/facade` (`DonationWorkflowFacade`, `DonationWorkflowResult`) + `controllers/DonationController`, `views/admin/ManageDonationsView` |
 | Singleton | `patterns/singleton/DatabaseManager` |
-| Protection Proxy | `patterns/proxy` (`EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard`) + `models/enums/AdminPermission` |
-| Command | `patterns/command` (`Command`, `CommandInvoker`, 9 concrete commands) + `repositories/AuditLogRepository`, `views/admin/AuditLogView` |
+| Command | `patterns/command` (`Command`, `CommandInvoker`, `MacroCommand`, 10 concrete commands) + `repositories/AuditLogRepository`, `views/admin/AuditLogView` |
+| Adapter | `patterns/adapter` (`NotificationChannel`, 4 channel adapters + adaptees) + `services/CommunicationService`, `views/admin/BroadcastView` |
+| Facade | `patterns/facade` (`DonationWorkflowFacade`, `DonationWorkflowResult`) + `controllers/DonationController`, `views/admin/ManageDonationsView` |
+| Template Method | `patterns/template` (`AbstractReportGenerator` + 5 concrete report generators) + `controllers/ReportController`, `views/admin/ImpactReportView` |
+| Iterator | `patterns/iterator` (`EventAggregate`, `EventCatalog`, `VolunteerEventSchedule`, `EventIterator`, 4 concrete iterators) + `ManageEventsView`, `EventRegistrationView` |
+| State | `patterns/state` (`PickupTaskState` + 5 concrete states) + `models/operations/PickupTask`, `services/PickupTaskService`, `views/admin/PickupOversightPanel` |
+| Proxy | `patterns/proxy` (`EventOperations`, `EventServiceProxy`, `AdminOperations`, `AdminServiceProxy`, `AccessGuard`) + `patterns/proxy/remote` (gRPC Remote Proxy) |
 | MVC | `models` / `views` / `controllers` |
 | CRUD lookup tables | `docs/volunteer-crud-matrix.md` |
 
@@ -147,13 +156,20 @@ State-changing administrative actions are encapsulated as `Command` objects and 
 
 - **Undoable Commands:**
   - Events: `UpdateEventCommand` (snapshots full prior `Event`), `CancelEventCommand` (reopens via `reopenEvent`), `MarkAttendanceCommand` (transactionally restores attendance status and deducts credited `volunteer_hours` via `revertAttendance`).
-  - Users & Permissions: `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`.
-  - Volunteer Pickups: `AssignVolunteerCommand`, `UnassignVolunteerCommand`.
+  - **Users & Permissions:** `ToggleUserActiveCommand`, `GrantPermissionCommand`, `RevokePermissionCommand`, plus **`MacroCommand`** (atomic role-preset grant/revoke with automatic partial-failure rollback and transaction-style `BEGIN` / sub-commands / `COMMITTED` or `ROLLED_BACK` audit logging in `AdminPermissionsView`).
+  - **Volunteer Pickups & Beneficiaries:** `AssignVolunteerCommand`, `UnassignVolunteerCommand`, `DecideRequestCommand`.
 - **Non-Undoable Audited Command:** `AnnounceEventCommand` (`isUndoable() = false`) logs broadcasts to `audit_logs` without entering the Undo stack (sent announcements cannot be unsent).
 - **Proxy + Command Collaboration:** Every command delegates to a Proxy-protected controller. If `AccessGuard` throws `SecurityException`, the command is never pushed onto `undoStack` and no `EXECUTE` row is saved to `audit_logs`.
 - **Persistence & UI:** Every successful `execute()` and `undoLast()` persists an `EXECUTE` or `UNDO` row to PostgreSQL `audit_logs` via `AuditLogRepository`. Admins have **Undo** controls across management screens plus a dedicated **Audit log & Undo** view (`AuditLogView`).
 
-### Proxy & Command Verification
+## Additional Phase 2 Patterns (Adapter, Template Method, State, Iterator)
+
+- **Communication Adapter (`patterns/adapter`):** `CommunicationService` delivers notifications uniformly across `InAppNotificationAdapter`, `EmailNotificationAdapter` (`SmtpEmailGateway`), `SmsNotificationAdapter` (`SmsProviderClient`), and `SocialMediaAdapter` (`SocialMediaSdk`), wired into `BroadcastView` and `NotificationsView`.
+- **Reporting Template Method (`patterns/template`):** `AbstractReportGenerator` defines the report lifecycle (`fetchData` → `calculateStatistics` → `buildReportRows` → `summary` → `getFooter`) with 5 concrete generators (`BeneficiaryImpact`, `DistributionActivity`, `FoodDemand`, `RequestStatus`, `NotificationDelivery`), wired into `ImpactReportView`.
+- **Pickup Lifecycle State (`patterns/state`):** `PickupTask` delegates state transitions (`assign`, `decline`, `pickUp`, `deliver`, `cancel`) to `PendingState`, `AssignedState`, `PickedUpState`, `DeliveredState`, and `CancelledState`, synced with donation statuses and surfaced in `PickupOversightPanel`.
+- **Event Schedule Iterator (`patterns/iterator`):** `EventAggregate` (`createIterator`, `createUpcomingIterator`) is implemented by `EventCatalog` (`List<Event>`, plus `createSkillMatchedIterator(Volunteer)`) and `VolunteerEventSchedule` (`List<EventRegistration>`), producing `EventListIterator`, `UpcomingEventIterator`, `SkillMatchedEventIterator`, and `RegistrationEventIterator` for `ManageEventsView` and `EventRegistrationView`.
+
+### Proxy, Command & Phase 2 Verification
 
 Using the cross-platform (Linux & Windows) isolated-PostgreSQL runner:
 
@@ -162,6 +178,15 @@ python3 tests/run-proxy-tests.py --test-class EventServiceProxyTest --module pro
 python3 tests/run-proxy-tests.py --test-class AdminServiceProxyTest --module adminproxy
 python3 tests/run-proxy-tests.py --test-class UserAndLookupAccessTest --module userlookup
 python3 tests/run-proxy-tests.py --test-class CommandPatternTest --module command
+python3 tests/run-proxy-tests.py --test-class RemoteAdminProxyTest --module remoteproxy
+python3 tests/run-proxy-tests.py --test-class CommunicationAdapterTest --module adapter
+python3 tests/run-proxy-tests.py --test-class DonationFacadeTest --module donationfacade
+python3 tests/run-proxy-tests.py --test-class PickupTaskStateTest --module state
+```
+
+And standalone Iterator unit tests:
+```bash
+mvn -q compile && javac --release 17 -cp "target/classes:$(cat target/runtime.cp)" -d target/iterator-classes tests/IteratorPatternTest.java && java -cp "target/iterator-classes:target/classes:$(cat target/runtime.cp)" IteratorPatternTest
 ```
 
 The same runner also executes the other suites on Linux or Windows (for example `--test-class MergedWorkflowTest --module merged --gui`, `--test-class BeneficiaryModuleTest --module beneficiary --gui`, `--test-class ReceiptModuleTest --module receipt --gui`).

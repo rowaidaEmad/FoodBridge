@@ -261,6 +261,24 @@
 <line x1="7168" y1="1602" x2="7440" y2="1602" stroke="#4f46e5" stroke-width="2.2" marker-start="url(#cmd-aggr)" marker-end="url(#cmd-open)"/>
 <text x="7300" y="1588" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#3730a3">undoStack</text>
 <text x="7300" y="1622" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#3730a3">0..*</text>
+<rect x="8260" y="1465" width="560" height="265" rx="6" ry="6" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2.2"/>
+<text x="8540.0" y="1490" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">MacroCommand</text>
+<text x="8540.0" y="1512" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="600" fill="#0f172a">[Composite Command]</text>
+<line x1="8260" y1="1528" x2="8820" y2="1528" stroke="#4f46e5" stroke-width="2"/>
+<text x="8274" y="1549" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- name / description: String</text>
+<text x="8274" y="1570" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- commands: List&lt;Command&gt;</text>
+<text x="8274" y="1591" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">- executed: List&lt;Command&gt;</text>
+<line x1="8260" y1="1606" x2="8820" y2="1606" stroke="#4f46e5" stroke-width="2"/>
+<text x="8274" y="1627" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ execute(): void  (auto-rollback on failure)</text>
+<text x="8274" y="1648" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ undo(): void  (reverse order)</text>
+<text x="8274" y="1669" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ isUndoable(): boolean</text>
+<text x="8274" y="1690" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ getCommands(): List&lt;Command&gt;</text>
+<text x="8274" y="1711" font-family="Arial, Helvetica, sans-serif" font-size="13.2" fill="#111827">+ getName() / getDescription()</text>
+<line x1="8260" y1="1555" x2="8000" y2="1555" stroke="#4f46e5" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#cmd-impl)"/>
+<text x="8130" y="1543" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#3730a3">«implements»</text>
+<line x1="8252" y1="1645" x2="8000" y2="1645" stroke="#4f46e5" stroke-width="2.2" marker-start="url(#cmd-aggr)" marker-end="url(#cmd-open)"/>
+<text x="8130" y="1633" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#3730a3">commands</text>
+<text x="8130" y="1665" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#3730a3">1..*</text>
 <rect x="6020" y="1860" width="520" height="245" rx="6" ry="6" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2.2"/>
 <text x="6280.0" y="1885" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">UpdateEventCommand</text>
 <text x="6280.0" y="1907" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="600" fill="#0f172a">[ConcreteCommand]</text>

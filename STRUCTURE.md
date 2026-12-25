@@ -18,6 +18,7 @@ FoodBridge/
         │   │   ├── MoneyDonation.java            Factory: ConcreteProduct
         │   │   ├── FoodDonation.java             Factory: ConcreteProduct (contains FoodItem)
         │   │   ├── FoodItem.java
+        │   │   ├── MoneyTotals.java
         │   │   ├── Receipt.java
         │   │   ├── DonationProcessingResult.java
         │   │   └── DonationDetails.java          helper (not in diagram)
@@ -29,7 +30,9 @@ FoodBridge/
         │   │   ├── Distribution.java
         │   │   ├── DonationRequest.java
         │   │   ├── ImpactReport.java
+        │   │   ├── GeneratedReport.java
         │   │   ├── VolunteerHours.java
+        │   │   ├── AuditLogEntry.java
         │   │   ├── Certificate.java              (abstract) Factory: Product
         │   │   ├── ParticipationCertificate.java Factory: ConcreteProduct
         │   │   └── AchievementCertificate.java   Factory: ConcreteProduct
@@ -40,7 +43,8 @@ FoodBridge/
         │   │   ├── FoodCategory.java
         │   │   └── Unit.java
         │   └── enums/
-        │       └── PickupTaskStatus.java
+        │       ├── PickupTaskStatus.java
+        │       └── AdminPermission.java
         │
         ├── patterns/
         │   ├── singleton/
@@ -71,6 +75,40 @@ FoodBridge/
         │   ├── facade/
         │   │   ├── DonationWorkflowFacade.java   Facade (donate and pay, donate food, cancel, expire)
         │   │   └── DonationWorkflowResult.java   helper (returned by donateAndPay)
+        │   ├── proxy/
+        │   │   ├── EventOperations.java          Subject (interface)
+        │   │   ├── EventServiceProxy.java        Protection Proxy
+        │   │   ├── AdminOperations.java          Subject (interface)
+        │   │   ├── AdminServiceProxy.java        Protection Proxy
+        │   │   ├── AccessGuard.java              centralized auth & permission guard
+        │   │   └── remote/
+        │   │       ├── RemoteAdminServiceProxy.java  gRPC Remote Proxy
+        │   │       ├── AdminGrpcServiceImpl.java     gRPC server adapter
+        │   │       ├── AdminGrpcServer.java          standalone JVM #2 server
+        │   │       └── AdminOperationsFactory.java   local vs gRPC selector
+        │   ├── command/
+        │   │   ├── Command.java                  (interface)
+        │   │   ├── CommandInvoker.java           Invoker (Undo stack + audit_logs)
+        │   │   ├── MacroCommand.java             Composite Command (presets + rollback)
+        │   │   └── *Command.java                 10 ConcreteCommands
+        │   ├── adapter/
+        │   │   ├── NotificationChannel.java      Target (interface)
+        │   │   ├── InAppNotificationAdapter.java
+        │   │   ├── EmailNotificationAdapter.java (+ SmtpEmailGateway)
+        │   │   ├── SmsNotificationAdapter.java   (+ SmsProviderClient)
+        │   │   └── SocialMediaAdapter.java       (+ SocialMediaSdk)
+        │   ├── template/
+        │   │   ├── AbstractReportGenerator.java  AbstractClass (Template Method)
+        │   │   └── *ReportGenerator.java         5 ConcreteClasses
+        │   ├── state/
+        │   │   ├── PickupTaskState.java          State (interface)
+        │   │   └── Pending/Assigned/PickedUp/Delivered/CancelledState.java
+        │   ├── iterator/
+        │   │   ├── EventAggregate.java           Aggregate (interface)
+        │   │   ├── EventCatalog.java             ConcreteAggregate (List<Event>)
+        │   │   ├── VolunteerEventSchedule.java   ConcreteAggregate (List<EventRegistration>)
+        │   │   ├── EventIterator.java            Iterator (interface)
+        │   │   └── EventList/Upcoming/SkillMatched/RegistrationEventIterator.java
         │   └── decorator/
         │       ├── ReceiptComponent.java         (interface)
         │       ├── BasicReceipt.java             ConcreteComponent
@@ -86,16 +124,18 @@ FoodBridge/
         │
         ├── services/
         │   ├── AdminService.java
-        │   ├── EventService.java                 Observer client
+        │   ├── CommunicationService.java         Adapter client
+        │   ├── EventService.java                 Observer client + Proxy RealSubject
         │   ├── DonationService.java              Strategy context + Factory client
         │   ├── ReceiptService.java               Decorator client
         │   ├── VolunteerMatchingService.java     Strategy context
         │   ├── CertificateService.java           Factory + Decorator client
         │   ├── VolunteerService.java
-        │   └── PickupTaskService.java
+        │   └── PickupTaskService.java            State client
         │
         ├── repositories/
         │   ├── Repository.java                   (generic CRUD interface)
+        │   ├── AuditLogRepository.java
         │   ├── UserRepository.java
         │   ├── AdminRepository.java
         │   ├── DonationRepository.java
@@ -157,9 +197,12 @@ FoodBridge/
             │   ├── ManageBeneficiariesView.java
             │   ├── ManageDonationsView.java      admin: filter, view, cancel donations, run expiry check
             │   ├── ManageUsersView.java
-            │   ├── AdminPermissionsView.java
+            │   ├── AdminPermissionsView.java     single & MacroCommand preset permissions per admin
+            │   ├── AuditLogView.java             Command audit_logs + session Undo
+            │   ├── BroadcastView.java            multi-channel Adapter broadcasts
             │   ├── ManageEventsView.java
-            │   ├── ImpactReportView.java
+            │   ├── ImpactReportView.java         Template Method report viewer
+            │   ├── PickupOversightPanel.java     State pattern pickup task oversight
             │   └── VolunteerAssignmentView.java
             └── lookups/
                 ├── AreaView.java
@@ -169,7 +212,7 @@ FoodBridge/
                 └── UnitView.java
 ```
 
-Counts: 32 models + 67 pattern classes + 9 services + 20 repositories + 11 controllers + 40 views + Main = 180 files
+Counts: 33 models + 86 pattern classes + 9 services + 20 repositories + 11 controllers + 41 views + Main = 201 files
 (the tree above lists the main classes of each folder, not every file).
 Integration and Swing smoke tests live under `tests/`; generated outputs stay under `target/`.
 
