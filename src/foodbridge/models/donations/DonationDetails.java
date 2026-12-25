@@ -17,6 +17,7 @@ public class DonationDetails {
     private Area area;
     private BigDecimal amount;
     private String method;
+    private PaymentInput paymentInput;
     private List<FoodItem> items = new ArrayList<>();
     private LocalDate expiryDate;
     private String pickupWindow;
@@ -54,6 +55,14 @@ public class DonationDetails {
 
     public void setMethod(String method) {
         this.method = method;
+    }
+
+    public PaymentInput getPaymentInput() {
+        return paymentInput;
+    }
+
+    public void setPaymentInput(PaymentInput paymentInput) {
+        this.paymentInput = paymentInput;
     }
 
     public List<FoodItem> getItems() {

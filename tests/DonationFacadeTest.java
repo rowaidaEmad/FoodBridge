@@ -13,6 +13,7 @@ import foodbridge.controllers.PickupController;
 import foodbridge.models.donations.Donation;
 import foodbridge.models.donations.DonationDetails;
 import foodbridge.models.donations.MoneyDonation;
+import foodbridge.models.donations.PaymentInput;
 import foodbridge.models.donations.FoodItem;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.lookups.DonationStatus;
@@ -99,6 +100,7 @@ public class DonationFacadeTest {
 
         donateAndPay(donor);
         declinedAndInvalidPayments(donor);
+        paymentInputValidation(donor);
         donateFoodAndCancel(donor, otherDonor, volunteer, beneficiary, area);
         cancelRules(donor, otherDonor);
         expiry(donor, volunteer, beneficiary, area);
@@ -451,5 +453,53 @@ public class DonationFacadeTest {
         denied(() -> donations.adminCancelDonation(posted), "...for cancelling either");
         adminSession.logout();
         denied(managed::listAllDonations, "After logout the admin is refused");
+    }
+
+    private static void paymentInputValidation(Donor donor) {
+        // Online: rejects wrong char count/type, accepts ANY 16 digits (no Luhn check)
+        DonationDetails badCardLen = money(donor, "100", "online");
+        badCardLen.setPaymentInput(PaymentInput.online("Demo Donor", "12345678", "08/28", "123"));
+        DonationWorkflowResult rBadLen = donations.donateAndPay(badCardLen, new ReceiptOptions(false, false));
+        check(!rBadLen.isSuccessful() && rBadLen.getMessage().contains("16 digits"),
+                "Online payment with short card number must be declined");
+
+        DonationDetails badCardType = money(donor, "100", "online");
+        badCardType.setPaymentInput(PaymentInput.online("Demo Donor", "1234ABCD56789012", "08/28", "123"));
+        check(!donations.donateAndPay(badCardType, new ReceiptOptions(false, false)).isSuccessful(),
+                "Online payment with letters in card number must be declined");
+
+        DonationDetails badCvv = money(donor, "100", "online");
+        badCvv.setPaymentInput(PaymentInput.online("Demo Donor", "1111 2222 3333 4444", "08/28", "12"));
+        check(!donations.donateAndPay(badCvv, new ReceiptOptions(false, false)).isSuccessful(),
+                "Online payment with 2-digit CVV must be declined");
+
+        DonationDetails validOnline = money(donor, "100", "online");
+        validOnline.setPaymentInput(PaymentInput.online("Demo Donor", "1111 2222 3333 4444", "08/28", "123"));
+        DonationWorkflowResult rOnline = donations.donateAndPay(validOnline, new ReceiptOptions(false, false));
+        check(rOnline.isSuccessful() && rOnline.getMessage().contains("4444"),
+                "Any 16-digit card number should succeed without enforcing real Luhn checksum");
+
+        // Check: rejects non-digits or <6 digits, accepts 6-12 digits + bank name
+        DonationDetails badCheck = money(donor, "200", "check");
+        badCheck.setPaymentInput(PaymentInput.check("12AB", "CIB Bank"));
+        check(!donations.donateAndPay(badCheck, new ReceiptOptions(false, false)).isSuccessful(),
+                "Check number with non-digits / <6 chars must be declined");
+
+        DonationDetails validCheck = money(donor, "200", "check");
+        validCheck.setPaymentInput(PaymentInput.check("12345678", "CIB Bank"));
+        DonationWorkflowResult rCheck = donations.donateAndPay(validCheck, new ReceiptOptions(false, false));
+        check(rCheck.isSuccessful() && rCheck.getMessage().contains("12345678"),
+                "Valid check details should be accepted");
+
+        // Cash: rejects letters in phone, accepts optional blank or 8-15 digits
+        DonationDetails badCash = money(donor, "50", "cash");
+        badCash.setPaymentInput(PaymentInput.cash("abc-phone", "Front door"));
+        check(!donations.donateAndPay(badCash, new ReceiptOptions(false, false)).isSuccessful(),
+                "Cash payment with letters in contact phone must be declined");
+
+        DonationDetails validCash = money(donor, "50", "cash");
+        validCash.setPaymentInput(PaymentInput.cash("01000000002", "Collect after 5 PM"));
+        check(donations.donateAndPay(validCash, new ReceiptOptions(false, false)).isSuccessful(),
+                "Valid cash payment details should be accepted");
     }
 }

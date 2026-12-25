@@ -5,6 +5,7 @@ import java.util.List;
 import foodbridge.models.donations.Donation;
 import foodbridge.models.donations.DonationDetails;
 import foodbridge.models.donations.DonationProcessingResult;
+import foodbridge.models.donations.PaymentInput;
 import foodbridge.models.donations.Receipt;
 import foodbridge.models.enums.AdminPermission;
 import foodbridge.models.lookups.Area;
@@ -79,6 +80,11 @@ public class DonationController {
     /** Runs the payment Strategy for the donation's method (DonationService is the Context). */
     public DonationProcessingResult payMoneyDonation(int donationId) {
         return donationService.processMoneyDonation(donationId);
+    }
+
+    /** Runs the payment Strategy with method-specific checkout inputs validated by the Strategy. */
+    public DonationProcessingResult payMoneyDonation(int donationId, PaymentInput paymentInput) {
+        return donationService.processMoneyDonation(donationId, paymentInput);
     }
 
     /**

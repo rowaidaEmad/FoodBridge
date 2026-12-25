@@ -1,6 +1,7 @@
 package foodbridge.views.donor;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -33,12 +34,16 @@ import foodbridge.controllers.DonationController;
 import foodbridge.models.donations.DonationDetails;
 import foodbridge.models.donations.FoodItem;
 import foodbridge.models.donations.MoneyDonation;
+import foodbridge.models.donations.PaymentInput;
 import foodbridge.models.lookups.Area;
 import foodbridge.models.lookups.FoodCategory;
 import foodbridge.models.lookups.Unit;
 import foodbridge.models.users.Donor;
 import foodbridge.patterns.decorator.ReceiptOptions;
 import foodbridge.patterns.facade.DonationWorkflowResult;
+import foodbridge.patterns.strategy.CashStrategy;
+import foodbridge.patterns.strategy.CheckStrategy;
+import foodbridge.patterns.strategy.OnlineStrategy;
 import foodbridge.views.BackBar;
 import foodbridge.views.DatePicker;
 import foodbridge.views.Dialogs;
@@ -57,6 +62,14 @@ public class AddDonationView implements View {
 
     private final JTextField amountField = new JTextField(14);
     private final JComboBox<String> methodBox = new JComboBox<>(MoneyDonation.METHODS.toArray(new String[0]));
+    private final JTextField cardholderField = new JTextField(20);
+    private final JTextField cardNumberField = new JTextField(20);
+    private final JTextField expiryFieldCard = new JTextField(8);
+    private final JTextField cvvField = new JTextField(6);
+    private final JTextField checkNumberField = new JTextField(16);
+    private final JTextField bankNameField = new JTextField(20);
+    private final JTextField cashPhoneField = new JTextField(16);
+    private final JTextField cashNoteField = new JTextField(22);
     private final JCheckBox thankYou = new JCheckBox("Thank-you message", true);
     private final JCheckBox taxInfo = new JCheckBox("Tax information", true);
 
@@ -109,7 +122,7 @@ public class AddDonationView implements View {
 
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.setContentPane(page);
-        WindowManager.positionWindow(dialog, 960, 620, 820, 520);
+        WindowManager.positionWindow(dialog, 960, 720, 820, 650);
     }
 
     private record FormData(List<Unit> units, List<FoodCategory> categories, List<Area> areas) { }
@@ -143,6 +156,53 @@ public class AddDonationView implements View {
     private JPanel moneyPanel() {
         UITheme.styleInput(amountField);
         UITheme.styleInput(methodBox);
+        UITheme.styleInput(cardholderField);
+        UITheme.styleInput(cardNumberField);
+        UITheme.styleInput(expiryFieldCard);
+        UITheme.styleInput(cvvField);
+        UITheme.styleInput(checkNumberField);
+        UITheme.styleInput(bankNameField);
+        UITheme.styleInput(cashPhoneField);
+        UITheme.styleInput(cashNoteField);
+
+        if (donor != null && donor.getName() != null && cardholderField.getText().isBlank()) {
+            cardholderField.setText(donor.getName());
+        }
+        if (donor != null && donor.getPhone() != null && cashPhoneField.getText().isBlank()) {
+            cashPhoneField.setText(donor.getPhone());
+        }
+
+        CardLayout methodCards = new CardLayout();
+        JPanel methodPanel = new JPanel(methodCards);
+        methodPanel.setOpaque(false);
+
+        JPanel onlineForm = new JPanel(new GridBagLayout());
+        onlineForm.setOpaque(false);
+        addRow(onlineForm, 0, "Cardholder name (letters)", cardholderField);
+        addRow(onlineForm, 1, "Card number (16 digits)", cardNumberField);
+        addRow(onlineForm, 2, "Expiry (MM/YY)", expiryFieldCard);
+        addRow(onlineForm, 3, "CVV (3-4 digits)", cvvField);
+
+        JPanel checkForm = new JPanel(new GridBagLayout());
+        checkForm.setOpaque(false);
+        addRow(checkForm, 0, "Check number (6-12 digits)", checkNumberField);
+        addRow(checkForm, 1, "Bank name", bankNameField);
+
+        JPanel cashForm = new JPanel(new GridBagLayout());
+        cashForm.setOpaque(false);
+        addRow(cashForm, 0, "Contact phone (optional, 8-15 digits)", cashPhoneField);
+        addRow(cashForm, 1, "Pickup note (optional)", cashNoteField);
+
+        methodPanel.add(cashForm, "cash");
+        methodPanel.add(checkForm, "check");
+        methodPanel.add(onlineForm, "online");
+        methodBox.addActionListener(e -> {
+            String selected = (String) methodBox.getSelectedItem();
+            if (selected != null) {
+                methodCards.show(methodPanel, selected);
+            }
+        });
+        methodCards.show(methodPanel, (String) methodBox.getSelectedItem());
 
         JPanel form = new JPanel(new GridBagLayout());
         form.setOpaque(false);
@@ -156,13 +216,23 @@ public class AddDonationView implements View {
         receiptChecks.add(taxInfo);
         addRow(form, 2, "Receipt options", receiptChecks);
 
+        JPanel methodCard = UITheme.titledCard("Payment Details", methodPanel);
+
+        JPanel moneyContent = new JPanel(new BorderLayout(0, 12));
+        moneyContent.setOpaque(false);
+        moneyContent.add(form, BorderLayout.NORTH);
+        moneyContent.add(methodCard, BorderLayout.CENTER);
+
         JButton save = UITheme.primaryButton("Donate & Pay");
         save.addActionListener(e -> {
             try {
+                String method = (String) methodBox.getSelectedItem();
+                PaymentInput paymentInput = buildAndValidatePaymentInput(method);
                 DonationDetails details = new DonationDetails();
                 details.setDonor(donor);
                 details.setAmount(new BigDecimal(amountField.getText().trim()));
-                details.setMethod((String) methodBox.getSelectedItem());
+                details.setMethod(method);
+                details.setPaymentInput(paymentInput);
                 ReceiptOptions options = new ReceiptOptions(thankYou.isSelected(), taxInfo.isSelected());
                 tasks.run("Cannot Save", () -> donationController.donateAndPay(details, options), result -> {
                     if (!result.isSuccessful()) {
@@ -184,7 +254,7 @@ public class AddDonationView implements View {
             }
         });
 
-        JPanel card = UITheme.titledCard("Monetary Contribution", form);
+        JPanel card = UITheme.titledCard("Monetary Contribution", moneyContent);
         card.add(UITheme.actionBar(save), BorderLayout.SOUTH);
 
         JPanel wrap = new JPanel(new BorderLayout());
@@ -192,6 +262,33 @@ public class AddDonationView implements View {
         wrap.setBorder(new EmptyBorder(14, 0, 0, 0));
         wrap.add(card, BorderLayout.NORTH);
         return wrap;
+    }
+
+    private PaymentInput buildAndValidatePaymentInput(String method) {
+        if ("online".equals(method)) {
+            PaymentInput input = PaymentInput.online(
+                    cardholderField.getText(), cardNumberField.getText(),
+                    expiryFieldCard.getText(), cvvField.getText());
+            String error = OnlineStrategy.validateInput(input);
+            if (error != null) {
+                throw new IllegalArgumentException(error);
+            }
+            return input;
+        }
+        if ("check".equals(method)) {
+            PaymentInput input = PaymentInput.check(checkNumberField.getText(), bankNameField.getText());
+            String error = CheckStrategy.validateInput(input);
+            if (error != null) {
+                throw new IllegalArgumentException(error);
+            }
+            return input;
+        }
+        PaymentInput input = PaymentInput.cash(cashPhoneField.getText(), cashNoteField.getText());
+        String error = CashStrategy.validateInput(input);
+        if (error != null) {
+            throw new IllegalArgumentException(error);
+        }
+        return input;
     }
 
     private JPanel foodPanel() {

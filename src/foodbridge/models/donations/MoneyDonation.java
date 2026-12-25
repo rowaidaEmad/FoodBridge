@@ -16,6 +16,7 @@ public class MoneyDonation extends Donation {
     private String method;
     private String transactionId;
     private boolean paid;
+    private PaymentInput paymentInput;
 
     public MoneyDonation(Donor donor) {
         super(donor);
@@ -50,6 +51,14 @@ public class MoneyDonation extends Donation {
 
     public boolean isPaid() {
         return paid;
+    }
+
+    public PaymentInput getPaymentInput() {
+        return paymentInput;
+    }
+
+    public void setPaymentInput(PaymentInput paymentInput) {
+        this.paymentInput = paymentInput;
     }
 
     /** Called by the payment Strategy after a successful payment. */

@@ -8,6 +8,7 @@ import foodbridge.models.donations.DonationDetails;
 import foodbridge.models.donations.DonationProcessingResult;
 import foodbridge.models.donations.FoodDonation;
 import foodbridge.models.donations.MoneyDonation;
+import foodbridge.models.donations.PaymentInput;
 import foodbridge.models.lookups.DonationStatus;
 import foodbridge.patterns.factory.DonationFactory;
 import foodbridge.patterns.factory.FoodDonationFactory;
@@ -99,6 +100,10 @@ public class DonationService {
     }
 
     public DonationProcessingResult processMoneyDonation(int id) {
+        return processMoneyDonation(id, null);
+    }
+
+    public DonationProcessingResult processMoneyDonation(int id, PaymentInput paymentInput) {
         Donation found = donationRepository.findById(id);
         if (found == null) {
             throw new IllegalArgumentException("No donation with id " + id);
@@ -124,6 +129,7 @@ public class DonationService {
             throw new IllegalStateException("Donation status 'Paid' is missing; run database/seed.sql");
         }
 
+        donation.setPaymentInput(paymentInput);
         DonationProcessingResult result = strategy.process(donation);
 
         if (result.isSuccessful()) {

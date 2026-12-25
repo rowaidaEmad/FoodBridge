@@ -2,12 +2,18 @@ package foodbridge.views.donor;
 
 import java.awt.BorderLayout;
 import java.awt.Dialog;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JDialog;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
@@ -18,7 +24,11 @@ import foodbridge.models.donations.FoodDonation;
 import foodbridge.models.donations.FoodItem;
 import foodbridge.models.donations.MoneyDonation;
 import foodbridge.models.donations.MoneyTotals;
+import foodbridge.models.donations.PaymentInput;
 import foodbridge.models.users.Donor;
+import foodbridge.patterns.strategy.CashStrategy;
+import foodbridge.patterns.strategy.CheckStrategy;
+import foodbridge.patterns.strategy.OnlineStrategy;
 import foodbridge.views.BackBar;
 import foodbridge.views.Dialogs;
 import foodbridge.views.UITheme;
@@ -118,18 +128,109 @@ public class PayDonationView implements View {
         if (id == null) {
             return;
         }
-        tasks.run(() -> donationController.payMoneyDonation(id), result -> {
-            if (result.isSuccessful()) {
-                Dialogs.success(dialog, "Payment Successful",
-                        result.getMessage() + "\nReference: " + result.getReference());
-            } else {
-                Dialogs.warning(dialog, "Payment Declined", result.getMessage());
+        tasks.run("Payment Error", () -> donationController.getDonation(id), donation -> {
+            if (!(donation instanceof MoneyDonation money)) {
+                Dialogs.error(dialog, "Payment Error", "Only money donations can be paid.");
+                return;
             }
-            reload();
-        }, error -> {
-            Dialogs.error(dialog, "Payment Error", error.getMessage());
-            reload();
+            if (money.isPaid()) {
+                Dialogs.info(dialog, "Already Paid", "This donation is already paid (ref: " + money.getTransactionId() + ").");
+                return;
+            }
+            PaymentInput input = promptPaymentInput(money);
+            if (input == null) {
+                return;
+            }
+            tasks.run(() -> donationController.payMoneyDonation(id, input), result -> {
+                if (result.isSuccessful()) {
+                    Dialogs.success(dialog, "Payment Successful",
+                            result.getMessage() + "\nReference: " + result.getReference());
+                } else {
+                    Dialogs.warning(dialog, "Payment Declined", result.getMessage());
+                }
+                reload();
+            }, error -> {
+                Dialogs.error(dialog, "Payment Error", error.getMessage());
+                reload();
+            });
         });
+    }
+
+    /** Prompts for method-specific checkout inputs (length & type checked by the payment Strategy). */
+    private PaymentInput promptPaymentInput(MoneyDonation money) {
+        String method = money.getMethod();
+        JPanel form = new JPanel(new GridBagLayout());
+        JTextField f1 = new JTextField(18);
+        JTextField f2 = new JTextField(18);
+        JTextField f3 = new JTextField(8);
+        JTextField f4 = new JTextField(6);
+        UITheme.styleInput(f1);
+        UITheme.styleInput(f2);
+        UITheme.styleInput(f3);
+        UITheme.styleInput(f4);
+
+        if ("online".equals(method)) {
+            if (donor != null && donor.getName() != null) {
+                f1.setText(donor.getName());
+            }
+            addField(form, 0, "Cardholder name (letters)", f1);
+            addField(form, 1, "Card number (16 digits)", f2);
+            addField(form, 2, "Expiry (MM/YY)", f3);
+            addField(form, 3, "CVV (3-4 digits)", f4);
+        } else if ("check".equals(method)) {
+            addField(form, 0, "Check number (6-12 digits)", f1);
+            addField(form, 1, "Bank name", f2);
+        } else {
+            if (donor != null && donor.getPhone() != null) {
+                f1.setText(donor.getPhone());
+            }
+            addField(form, 0, "Contact phone (optional, 8-15 digits)", f1);
+            addField(form, 1, "Pickup note (optional)", f2);
+        }
+
+        while (true) {
+            int choice = JOptionPane.showConfirmDialog(dialog, form,
+                    String.format("Pay Donation #%d (%.2f — %s)", money.getId(), money.getAmount(), method),
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (choice != JOptionPane.OK_OPTION) {
+                return null;
+            }
+            PaymentInput input;
+            String error;
+            if ("online".equals(method)) {
+                input = PaymentInput.online(f1.getText(), f2.getText(), f3.getText(), f4.getText());
+                error = OnlineStrategy.validateInput(input);
+            } else if ("check".equals(method)) {
+                input = PaymentInput.check(f1.getText(), f2.getText());
+                error = CheckStrategy.validateInput(input);
+            } else {
+                input = PaymentInput.cash(f1.getText(), f2.getText());
+                error = CashStrategy.validateInput(input);
+            }
+            if (error == null) {
+                return input;
+            }
+            Dialogs.warning(dialog, "Invalid Payment Details", error);
+        }
+    }
+
+    private static void addField(JPanel panel, int row, String label, JComponent field) {
+        GridBagConstraints lc = new GridBagConstraints();
+        lc.gridx = 0;
+        lc.gridy = row;
+        lc.anchor = GridBagConstraints.WEST;
+        lc.insets = new Insets(5, 0, 5, 10);
+        JLabel lbl = new JLabel(label);
+        lbl.setFont(UITheme.FONT_BODY_BOLD);
+        panel.add(lbl, lc);
+
+        GridBagConstraints fc = new GridBagConstraints();
+        fc.gridx = 1;
+        fc.gridy = row;
+        fc.weightx = 1.0;
+        fc.fill = GridBagConstraints.HORIZONTAL;
+        fc.insets = new Insets(5, 0, 5, 0);
+        panel.add(field, fc);
     }
 
     private void onCancel() {

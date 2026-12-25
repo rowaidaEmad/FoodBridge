@@ -77,7 +77,7 @@ public class DonationWorkflowFacade {
         int donationId = donationService.createDonation("money", details);
         int donorId = details.getDonor().getId();
 
-        DonationProcessingResult payment = donationService.processMoneyDonation(donationId);
+        DonationProcessingResult payment = donationService.processMoneyDonation(donationId, details.getPaymentInput());
         if (!payment.isSuccessful()) {
             return new DonationWorkflowResult(donationId, false, null, null, payment.getMessage());
         }
