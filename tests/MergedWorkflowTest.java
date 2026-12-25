@@ -204,7 +204,7 @@ public class MergedWorkflowTest {
         check(buttons(volunteer, auth).containsAll(Set.of("Volunteer panel", "Add donation", "My donations (pay / cancel)", "Contact details")), "Volunteer buttons");
         check(buttons(beneficiary, auth).containsAll(Set.of("My profile", "My requests", "Received distributions", "Contact details")), "Beneficiary buttons");
         check(buttons(admin, auth).containsAll(Set.of("Manage users", "Manage events", "Assign volunteers", "Manage beneficiaries",
-                "Impact reports", "Areas", "Donation statuses", "Event types", "Food categories", "Units", "My permissions",
+                "Impact reports", "Areas", "Donation statuses", "Event types", "Food categories", "Units", "Admin permissions",
                 "Notifications", "Contact details")), "Admin buttons");
         check(!buttons(donor, auth).contains("Manage users"), "A donor cannot reach admin screens");
 

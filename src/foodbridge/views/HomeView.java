@@ -230,7 +230,7 @@ public class HomeView implements View {
                     () -> new ImpactReportView(new ReportController(authController))));
             coreGrid.add(moduleTile("C", UITheme.INFO_SOFT, UITheme.INFO, "Broadcasts", false,
                     () -> new BroadcastView(user.getId(), notificationController)));
-            coreGrid.add(moduleTile("K", UITheme.DANGER_SOFT, UITheme.DANGER, "My permissions", false,
+            coreGrid.add(moduleTile("K", UITheme.DANGER_SOFT, UITheme.DANGER, "Admin permissions", false,
                     () -> new AdminPermissionsView(new AdminController(authController), admin, commandInvoker)));
             coreGrid.add(moduleTile("H", new Color(0xE0, 0xE7, 0xFF), new Color(0x37, 0x30, 0xA3), "Audit log & Undo", false,
                     () -> new AuditLogView(commandInvoker)));

@@ -104,6 +104,9 @@ public class AdminServiceProxyTest {
                 "Limited admin can check own hasAnyPermission");
         check(protectedAdmin.getPermissionCount(limitedAdmin.getId()) == 1,
                 "Limited admin can check own permission count");
+        check(protectedAdmin.listAdmins().size() == 1
+                && protectedAdmin.listAdmins().get(0).getId() == limitedAdmin.getId(),
+                "Limited admin without MANAGE_PERMISSIONS only lists self in listAdmins()");
 
         // Denied: modifying own permissions, modifying other admins, or inspecting other admins
         denies(() -> protectedAdmin.addPermission(limitedAdmin.getId(), "VIEW_REPORTS"),
@@ -118,6 +121,8 @@ public class AdminServiceProxyTest {
 
         // 4. Super Admin (has MANAGE_PERMISSIONS)
         auth.login("super@test.local", "secret123");
+        check(protectedAdmin.listAdmins().size() == 2,
+                "Admin with MANAGE_PERMISSIONS can list all admin accounts");
         check(protectedAdmin.getPermissions(limitedAdmin.getId()).contains("MANAGE_EVENTS"),
                 "Admin with MANAGE_PERMISSIONS can inspect another admin");
         check(protectedAdmin.addPermission(limitedAdmin.getId(), AdminPermission.VIEW_REPORTS.key()),
